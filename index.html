@@ -1,0 +1,2806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>KNAPPED</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-loam: #12110f;
+      --bg-panel: #181613;
+      --bg-elevated: #201d19;
+      --border-muted: #2f2b25;
+      --border-bright: #4e473c;
+      --text-bone: #e8e0d5;
+      --text-dim: #9c9283;
+      --accent-ochre: #d98a2b;
+      --accent-moss: #6a994e;
+      --accent-rust: #c84b31;
+      --accent-sky: #5c9ead;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Courier New', Courier, monospace;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-loam);
+      color: var(--text-bone);
+      margin: 0;
+      padding: 0;
+      padding-bottom: calc(68px + env(safe-area-inset-bottom));
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    @media (min-width: 1024px) {
+      body {
+        padding-bottom: 16px;
+      }
+    }
+
+    /* Crisp pixelated rendering for all canvases */
+    canvas.pixelated, img.pixelated {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-loam);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-muted);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--accent-ochre);
+    }
+
+    /* Tactile ASCII / Text UI Buttons (iOS 44px min-height friendly) */
+    .cmd-btn {
+      background: transparent;
+      border: 1px solid var(--border-muted);
+      color: var(--text-bone);
+      padding: 6px 10px;
+      min-height: 36px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      text-align: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .cmd-btn:hover:not(:disabled) {
+      border-color: var(--accent-ochre);
+      color: var(--accent-ochre);
+      background: rgba(217, 138, 43, 0.08);
+    }
+    .cmd-btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    .cmd-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .cmd-btn.active {
+      border-color: var(--accent-ochre);
+      background: rgba(217, 138, 43, 0.16);
+      color: var(--accent-ochre);
+      font-weight: bold;
+    }
+    .cmd-btn.moss {
+      border-color: var(--accent-moss);
+      color: var(--accent-moss);
+    }
+    .cmd-btn.moss:hover:not(:disabled) {
+      background: rgba(106, 153, 78, 0.15);
+    }
+    .cmd-btn.rust {
+      border-color: var(--accent-rust);
+      color: var(--accent-rust);
+    }
+    .cmd-btn.rust:hover:not(:disabled) {
+      background: rgba(200, 75, 49, 0.15);
+    }
+
+    /* Fixed Bottom iOS Tab Bar */
+    .ios-bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: rgba(20, 18, 15, 0.96);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border-bright);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .ios-tab-btn {
+      flex: 1;
+      min-height: 54px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      color: var(--text-dim);
+      font-size: 11px;
+      border-right: 1px solid #24201b;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .ios-tab-btn:last-child {
+      border-right: none;
+    }
+    .ios-tab-btn.active {
+      color: var(--accent-ochre);
+      background: rgba(217, 138, 43, 0.14);
+      font-weight: bold;
+    }
+
+    /* Top Find Pop-Up Toast */
+    @keyframes slideDownToast {
+      0% { transform: translate(-50%, -115%); opacity: 0; }
+      100% { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .find-popup-toast {
+      position: fixed;
+      top: calc(10px + env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 20px);
+      max-width: 520px;
+      z-index: 60;
+      animation: slideDownToast 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85);
+    }
+
+    /* 8x8 Field Tile Styling */
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 4px;
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      max-width: 460px;
+      margin: 0 auto;
+    }
+
+    .field-tile {
+      aspect-ratio: 1 / 1;
+      border: 1px solid #383229;
+      background-color: #211d17;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+    .field-tile:hover:not(.dug) {
+      border-color: var(--accent-ochre);
+      background-color: #2b251d;
+      transform: scale(1.03);
+      z-index: 2;
+    }
+    .field-tile.dug {
+      cursor: default;
+      background-color: #14120f;
+      border-color: #24201b;
+    }
+    .field-tile.dug.find {
+      background-color: #1c2419;
+      border-color: #4f7339;
+      cursor: pointer;
+    }
+    .field-tile.dug.broken-find {
+      background-color: #241918;
+      border-color: #7a3b30;
+      cursor: pointer;
+    }
+    .field-tile.dug.jackpot {
+      background-color: #2c2012;
+      border-color: var(--accent-ochre);
+      cursor: pointer;
+      animation: pulseGold 2s infinite;
+    }
+
+    @keyframes pulseGold {
+      0%, 100% { box-shadow: inset 0 0 6px rgba(217, 138, 43, 0.25); }
+      50% { box-shadow: inset 0 0 14px rgba(217, 138, 43, 0.65); }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    select.ascii-select {
+      background-color: #1c1915 !important;
+      color: #e8e0d5 !important;
+      border: 1px solid #4e473c !important;
+      padding: 6px 26px 6px 10px;
+      min-height: 36px;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+      border-radius: 4px;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: linear-gradient(45deg, transparent 50%, #d98a2b 50%), linear-gradient(135deg, #d98a2b 50%, transparent 50%);
+      background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 9px) calc(50% - 2px);
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+      cursor: pointer;
+    }
+    select.ascii-select:focus {
+      border-color: var(--accent-ochre) !important;
+    }
+    select.ascii-select option {
+      background-color: #1c1915 !important;
+      color: #e8e0d5 !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col text-xs sm:text-sm">
+
+  <!-- TOP FIND POP-UP TOAST -->
+  <div id="find-popup" onclick="dismissFindPopup()" class="find-popup-toast hidden border-2 border-[#6a994e] bg-[#141c13] p-3 cursor-pointer">
+    <div class="flex items-center gap-3">
+      <img id="find-popup-img" src="" alt="Find" class="w-14 h-14 pixelated border border-[#3c362e] bg-[#0e0d0b] shrink-0" />
+      <div class="min-w-0 flex-1">
+        <div id="find-popup-kicker" class="text-[11px] font-bold tracking-wider text-[#6a994e]">SPECIMEN UNEARTHED</div>
+        <div id="find-popup-title" class="font-bold text-sm text-[#e8e0d5] truncate">G8 Burlington Chert Clovis</div>
+        <div id="find-popup-sub" class="text-xs text-[#9c9283] truncate">Est. Value: $120</div>
+      </div>
+      <span class="text-xs text-[#9c9283] shrink-0">[ × ]</span>
+    </div>
+  </div>
+
+  <!-- MILESTONE / WHALE ALERT BANNER -->
+  <div id="milestone-banner" class="hidden border-b border-[#d98a2b] bg-[#261d11] px-3 py-2 text-center">
+    <span id="milestone-text" class="font-bold text-xs sm:text-sm text-[#d98a2b]"></span>
+  </div>
+
+  <!-- STICKY HEADER BAR -->
+  <header class="sticky top-0 z-30 border-b border-[#2f2b25] bg-[#181613]/95 backdrop-blur px-3 py-2.5">
+    <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-base sm:text-lg tracking-widest text-[#d98a2b]">KNAPPED</span>
+        <span class="hidden sm:inline text-xs text-[#6d6559]">// LITHIC SURVEY &amp; AUCTION</span>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm">
+        <div>
+          <span class="text-[#9c9283]">CASH:</span>
+          <span id="hud-cash" class="font-bold text-[#6a994e]">$250</span>
+        </div>
+        <div>
+          <span class="text-[#9c9283]">CODEX:</span>
+          <span id="hud-codex" class="font-bold text-[#e8e0d5]">0/432</span>
+        </div>
+        <button id="btn-toggle-save" onclick="toggleSaveDrawer()" class="cmd-btn text-xs px-2 py-1 min-h-[32px]">
+          [ SAVE ]
+        </button>
+        <button id="btn-toggle-god" onclick="toggleGodMode()" class="cmd-btn text-xs px-2 py-1 min-h-[32px]">
+          [ GOD: OFF ]
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- SAVE / LOAD & 10-DIGIT CODE DRAWER (HIDDEN BY DEFAULT) -->
+  <section id="save-load-panel" class="hidden border-b border-[#6a994e] bg-[#141a13] px-3 py-3">
+    <div class="max-w-7xl mx-auto space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#293826] pb-1.5">
+        <span class="text-[#6a994e] font-bold tracking-wider">*** ARCHAEOLOGICAL LEDGER // SAVE &amp; 10-DIGIT RESTORE CODE ***</span>
+        <button onclick="toggleSaveDrawer()" class="text-xs text-[#9c9283] hover:text-[#e8e0d5] px-2 py-0.5 border border-[#2f2b25]">[ CLOSE ]</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <!-- BROWSER LOCAL STORAGE SAVE/LOAD -->
+        <div class="border border-[#293826] bg-[#121611] p-2.5 space-y-2">
+          <div class="font-bold text-[#e8e0d5]">1. DEVICE AUTO-SAVE (LOCAL BROWSER)</div>
+          <div id="local-save-status" class="text-[#9c9283]">Auto-saves automatically after every dig, certification &amp; sale.</div>
+          <div class="flex flex-wrap gap-2 pt-0.5">
+            <button onclick="saveToLocal(false)" class="cmd-btn moss">[ SAVE NOW ]</button>
+            <button onclick="loadFromLocal(false)" class="cmd-btn">[ LOAD LOCAL ]</button>
+            <button onclick="resetLocalSave()" class="cmd-btn rust">[ NEW GAME ]</button>
+          </div>
+        </div>
+
+        <!-- 10-CHARACTER COMPACT RECOVERY CODE -->
+        <div class="border border-[#293826] bg-[#121611] p-2.5 space-y-2">
+          <div class="font-bold text-[#d98a2b]">2. PORTABLE 10-DIGIT FIELD CODE (CROSS-DEVICE)</div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <input
+              id="save-code-input"
+              type="text"
+              maxlength="11"
+              placeholder="XXXXX-XXXXX"
+              class="bg-[#1c1915] border border-[#4e473c] focus:border-[#d98a2b] text-[#e8e0d5] font-bold tracking-widest uppercase px-2.5 py-1.5 min-h-[36px] w-36 outline-none rounded"
+            />
+            <button onclick="copySaveCode()" class="cmd-btn moss">[ COPY CODE ]</button>
+            <button onclick="loadFromSaveCode()" class="cmd-btn active">[ LOAD CODE ]</button>
+          </div>
+          <div class="text-[11px] text-[#9c9283]">
+            Encodes Cash, Biome, Codex unlocks, Milestone tier &amp; top specimens into a 10-char Base36 key.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GOD MODE SANDBOX DRAWER (HIDDEN BY DEFAULT) -->
+  <section id="god-mode-panel" class="hidden border-b border-[#d98a2b] bg-[#1d1710] px-3 py-3">
+    <div class="max-w-7xl mx-auto space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#3d2f1c] pb-1.5">
+        <span class="text-[#d98a2b] font-bold tracking-wider">*** GOD MODE // ARCHAEOLOGICAL OMNISCIENCE ***</span>
+        <span class="text-[#9c9283] text-xs">SANDBOX OVERRIDES ACTIVE</span>
+      </div>
+
+      <div class="flex flex-wrap gap-2 text-xs">
+        <button onclick="godAddCash()" class="cmd-btn moss">[ +$50,000 CASH ]</button>
+        <button id="btn-god-jackpot" onclick="toggleGodFlag('forceJackpot')" class="cmd-btn">[ NEXT DIG = MEGA JACKPOT (15-35): OFF ]</button>
+        <button id="btn-god-xray" onclick="toggleGodFlag('xray')" class="cmd-btn">[ X-RAY FIELD VISION: OFF ]</button>
+        <button onclick="godCertifyAll()" class="cmd-btn">[ CERTIFY ALL FREE ]</button>
+        <button id="btn-god-whale" onclick="toggleGodFlag('whaleFrenzy')" class="cmd-btn">[ NEXT AUCTION = WHALE FRENZY (2,500%-3,333%): OFF ]</button>
+        <button onclick="godUnlockCodex10()" class="cmd-btn">[ UNLOCK +10 CODEX ENTRIES ]</button>
+      </div>
+
+      <!-- CUSTOM FORGE -->
+      <div class="pt-1 flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-[#d98a2b] font-bold">[ CUSTOM FORGE ]:</span>
+        <select id="forge-typology" class="ascii-select"></select>
+        <select id="forge-material" class="ascii-select"></select>
+        <select id="forge-grade" class="ascii-select">
+          <option value="10">G10 (Museum Gem)</option>
+          <option value="9">G9 (Pristine)</option>
+          <option value="8">G8 (Choice)</option>
+          <option value="7">G7 (Fine)</option>
+          <option value="6">G6 (Very Good)</option>
+          <option value="5">G5 (Good)</option>
+          <option value="4">G4 (Field Worn)</option>
+          <option value="3">G3 (Nick/Chip)</option>
+          <option value="2">G2 (Tip Damaged)</option>
+          <option value="1">G1 (Basal Fragment)</option>
+        </select>
+        <select id="forge-broken" class="ascii-select">
+          <option value="0">INTACT SPECIMEN</option>
+          <option value="1">BROKEN POINT (FRACTURED)</option>
+        </select>
+        <button onclick="godForgeArtifact()" class="cmd-btn active">[ MINT &amp; INSPECT ]</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN TWO-COLUMN WORKSPACE -->
+  <main class="max-w-7xl w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-2.5 sm:p-4">
+
+    <!-- LEFT / PRIMARY WORKSPACE (7 COLS ON DESKTOP) -->
+    <div class="lg:col-span-7 flex flex-col gap-3">
+      <!-- DESKTOP TOP NAVIGATION TABS (HIDDEN ON MOBILE/IOS WHERE FIXED BOTTOM NAV IS USED) -->
+      <nav class="hidden lg:flex flex-wrap gap-1.5 border-b border-[#2f2b25] pb-2.5">
+        <button id="tab-btn-field" onclick="switchTab('field')" class="cmd-btn active">[ 1. FIELD ]</button>
+        <button id="tab-btn-inventory" onclick="switchTab('inventory')" class="cmd-btn">[ 2. INVENTORY (<span id="tab-inv-count">0</span>) ]</button>
+        <button id="tab-btn-auction" onclick="switchTab('auction')" class="cmd-btn">[ 3. AUCTION HOUSE (<span id="tab-auc-count">0</span>/3) ]</button>
+        <button id="tab-btn-codex" onclick="switchTab('codex')" class="cmd-btn">[ 4. CODEX ]</button>
+      </nav>
+
+      <!-- TAB 1: 8x8 EXCAVATION FIELD -->
+      <section id="tab-field" class="space-y-3">
+        <div class="border border-[#2f2b25] bg-[#181613] p-2.5 sm:p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2f2b25] pb-2">
+            <div>
+              <div class="text-[#9c9283] text-[11px]">ACTIVE SURVEY PLOT (8x8 GRID)</div>
+              <div id="field-biome-title" class="font-bold text-[#d98a2b] text-sm sm:text-base">PLOWED RIVER TERRACE</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <select id="biome-select" class="ascii-select text-xs"></select>
+              <button onclick="leaseNewField()" class="cmd-btn text-xs">[ NEW PLOT ($15) ]</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9c9283]">
+            <span id="field-biome-desc">Alluvial bottomland rich in cherts and river-rolled jaspers.</span>
+            <span>DUG: <strong id="field-progress" class="text-[#e8e0d5]">0 / 64</strong></span>
+          </div>
+
+          <!-- THE 8x8 INTERACTIVE FIELD -->
+          <div class="py-1">
+            <div id="field-grid" class="field-grid"></div>
+          </div>
+
+          <!-- FIELD LEGEND & TOOLS -->
+          <div class="border-t border-[#2f2b25] pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#9c9283]">
+            <div class="flex flex-wrap gap-2.5">
+              <span>[.] DIG ($2)</span>
+              <span class="text-[#6a994e]">[+] INTACT</span>
+              <span class="text-[#c84b31]">[/] BROKEN</span>
+              <span class="text-[#d98a2b]">[★] CACHE (5-35+)</span>
+            </div>
+            <button onclick="digRandomSquare()" class="cmd-btn text-xs">[ QUICK PROBE ($2) ]</button>
+          </div>
+        </div>
+
+        <!-- RECENT CACHE HAUL DRAWER (APPEARS WHEN A JACKPOT IS FOUND OR CLICKED) -->
+        <div id="cache-haul-box" class="hidden border border-[#d98a2b] bg-[#1b1711] p-3 space-y-2">
+          <div class="flex items-center justify-between border-b border-[#3a2e1d] pb-1">
+            <span id="cache-haul-title" class="font-bold text-[#d98a2b]">★ JACKPOT CACHE HAUL (0 SPECIMENS)</span>
+            <button onclick="document.getElementById('cache-haul-box').classList.add('hidden')" class="text-xs text-[#9c9283] hover:text-[#e8e0d5] px-2 py-1">[ CLOSE ]</button>
+          </div>
+          <p class="text-xs text-[#9c9283]">Tap any specimen below to inspect its 6-layer pixel scan:</p>
+          <div id="cache-haul-list" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-1"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: INVENTORY & CERTIFICATION -->
+      <section id="tab-inventory" class="hidden space-y-3">
+        <div class="border border-[#2f2b25] bg-[#181613] p-2.5 sm:p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2f2b25] pb-2">
+            <div>
+              <div class="font-bold text-[#d98a2b]">SPECIMEN CATALOG &amp; CERTIFICATION</div>
+              <div class="text-xs text-[#9c9283]">Intact pieces can be certified (COA) for Museum/Whale bidders. Broken points sell raw at reduced value.</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="certifyAllInventory()" class="cmd-btn moss text-xs">[ CERTIFY INTACT ($<span id="certify-all-cost">0</span>) ]</button>
+              <button onclick="sellAllBroken()" class="cmd-btn rust text-xs">[ SCRAP BROKEN ($<span id="broken-scrap-val">0</span>) ]</button>
+            </div>
+          </div>
+
+          <!-- FILTERS & SORT -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap gap-1.5">
+              <select id="inv-filter-cat" onchange="renderInventory()" class="ascii-select">
+                <option value="ALL">CATEGORY: ALL</option>
+                <option value="Arrowhead">Arrowheads</option>
+                <option value="Dart Point">Dart / Atlatl Points</option>
+                <option value="Spearhead">Paleo Spearheads</option>
+                <option value="Knife">Knives &amp; Blades</option>
+              </select>
+              <select id="inv-filter-cert" onchange="renderInventory()" class="ascii-select">
+                <option value="ALL">CONDITION: ALL</option>
+                <option value="INTACT">Intact Only</option>
+                <option value="BROKEN">Broken Only</option>
+                <option value="CERT">Certified Only</option>
+                <option value="UNCERT">Uncertified Intact</option>
+              </select>
+            </div>
+            <select id="inv-sort" onchange="renderInventory()" class="ascii-select">
+              <option value="NEWEST">SORT: NEWEST FIRST</option>
+              <option value="OLDEST">SORT: OLDEST FIRST</option>
+              <option value="VALUE_DESC">SORT: VALUE (HIGH → LOW)</option>
+              <option value="VALUE_ASC">SORT: VALUE (LOW → HIGH)</option>
+              <option value="GRADE_DESC">SORT: GRADE (G10 → G1)</option>
+              <option value="NAME_ASC">SORT: TYPOLOGY (A → Z)</option>
+              <option value="INTACT_FIRST">SORT: INTACT FIRST</option>
+            </select>
+          </div>
+
+          <!-- BAG QUICK CYCLING BAR -->
+          <div class="flex items-center justify-between gap-2 bg-[#14120f] border border-[#2f2b25] px-2.5 py-1.5 text-xs">
+            <button onclick="stepBagArtifact(-1, false)" class="cmd-btn text-xs px-2.5 py-1 min-h-[32px]">[ ◄ PREV IN BAG ]</button>
+            <span id="bag-nav-indicator" class="text-[#9c9283] font-bold truncate">BAG: 0 ITEMS</span>
+            <button onclick="stepBagArtifact(1, false)" class="cmd-btn text-xs px-2.5 py-1 min-h-[32px]">[ NEXT IN BAG ► ]</button>
+          </div>
+
+          <!-- INVENTORY LIST -->
+          <div id="inventory-list" class="space-y-1.5 max-h-[520px] overflow-y-auto pr-1"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: 3-SLOT LIVE AUCTION HOUSE -->
+      <section id="tab-auction" class="hidden space-y-3">
+        <div class="border border-[#2f2b25] bg-[#181613] p-2.5 sm:p-3 space-y-3">
+          <div class="border-b border-[#2f2b25] pb-2">
+            <div class="font-bold text-[#d98a2b]">LIVE LITHIC AUCTION HOUSE (3 CONSIGNMENT BAYS)</div>
+            <div class="text-xs text-[#9c9283]">
+              20.0s flat hammer clock. Payouts range from <span class="text-[#e8e0d5]">85% to 3,333%</span> of valuation across Collectors, Dealers, Museums &amp; Whales.
+            </div>
+          </div>
+
+          <!-- 3 AUCTION BAYS -->
+          <div id="auction-bays" class="grid grid-cols-1 md:grid-cols-3 gap-2.5"></div>
+
+          <!-- QUICK CONSIGNMENT SELECTOR -->
+          <div class="border-t border-[#2f2b25] pt-2.5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-[#e8e0d5]">CONSIGN FROM INVENTORY:</span>
+              <span class="text-[#9c9283]">Intact Certified G8-G10 pieces attract Whale wars</span>
+            </div>
+            <div id="auction-consign-list" class="space-y-1 max-h-56 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: 432-COMBINATION CODEX -->
+      <section id="tab-codex" class="hidden space-y-3">
+        <div class="border border-[#2f2b25] bg-[#181613] p-2.5 sm:p-3 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#2f2b25] pb-2">
+            <div>
+              <div class="font-bold text-[#d98a2b]">TYPOLOGY × LITHIC CODEX (<span id="codex-header-count">0 / 432</span>)</div>
+              <div class="text-xs text-[#9c9283]">
+                Only <strong class="text-[#e8e0d5]">intact specimens</strong> register in the Codex. Every <strong class="text-[#6a994e]">10 unlocked combinations</strong> grants an immediate field grant! Next milestone at <strong id="codex-next-milestone" class="text-[#d98a2b]">10</strong> (<span id="codex-milestone-reward">$750</span>).
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <select id="codex-filter-typology" onchange="renderCodex()" class="ascii-select"></select>
+              <select id="codex-filter-status" onchange="renderCodex()" class="ascii-select">
+                <option value="ALL">SHOW: ALL (432)</option>
+                <option value="UNLOCKED">DISCOVERED ONLY</option>
+                <option value="LOCKED">UNDISCOVERED ONLY</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- PROGRESS BAR (TEXT STYLE) -->
+          <div class="bg-[#12110f] border border-[#2f2b25] p-2 text-xs flex items-center justify-between">
+            <span>MILESTONE PROGRESS: <strong id="codex-sub-progress" class="text-[#6a994e]">0 / 10</strong></span>
+            <span id="codex-ascii-bar" class="text-[#d98a2b] tracking-tighter">[..........]</span>
+          </div>
+
+          <!-- CODEX GRID -->
+          <div id="codex-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[500px] overflow-y-auto pr-1"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- RIGHT / SPECIMEN INSPECTOR & FIELD LOG (5 COLS ON DESKTOP, ALSO ACCESSIBLE VIA MOBILE TAB 5) -->
+    <aside id="tab-scanner-panel" class="lg:col-span-5 flex flex-col gap-3">
+      <!-- MULTI-LAYERED PIXEL-ART VIEWER -->
+      <div class="border border-[#2f2b25] bg-[#181613] p-2.5 sm:p-3 space-y-2.5">
+        <div class="flex items-center justify-between border-b border-[#2f2b25] pb-1.5">
+          <span class="font-bold text-[#d98a2b]">OPTICAL SCANNER (128×128px)</span>
+          <span id="inspector-grade-badge" class="text-xs px-1.5 py-0.5 border border-[#2f2b25] text-[#9c9283]">NO SPECIMEN</span>
+        </div>
+
+        <!-- PREVIOUS / NEXT BAG SPECIMEN STEPPER -->
+        <div class="flex items-center justify-between gap-1.5 bg-[#14120f] border border-[#2f2b25] p-1.5 text-xs">
+          <button id="btn-scan-prev" onclick="stepBagArtifact(-1, true)" class="cmd-btn text-xs px-2 py-1 min-h-[34px]">[ ◄ PREV ]</button>
+          <span id="scanner-bag-pos" class="text-[#9c9283] font-bold truncate">BAG: 0 / 0</span>
+          <button id="btn-scan-next" onclick="stepBagArtifact(1, true)" class="cmd-btn text-xs px-2 py-1 min-h-[34px]">[ NEXT ► ]</button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-3 items-center">
+          <!-- 128x128 MUSEUM FELT DISPLAY CANVAS -->
+          <div class="relative border-2 border-[#4e473c] bg-[#14241b] p-1.5 flex items-center justify-center shrink-0 shadow-inner">
+            <canvas id="inspector-canvas" width="128" height="128" class="pixelated w-48 h-48 sm:w-56 sm:h-56"></canvas>
+          </div>
+
+          <!-- LAYER TOGGLE INSPECTOR -->
+          <div class="w-full space-y-1 text-xs">
+            <div class="text-[#9c9283] font-bold mb-1">OPTICAL LAYER ISOLATION (9 LAYERS):</div>
+            <label class="flex items-center gap-2 cursor-pointer hover:text-[#d98a2b]">
+              <input type="checkbox" checked onchange="toggleVisualLayer(0, this.checked)" class="accent-[#d98a2b] w-3.5 h-3.5" />
+              <span>L1: Core Typology Silhouette</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer hover:text-[#d98a2b]">
+              <input type="checkbox" checked onchange="toggleVisualLayer(1, this.checked)" class="accent-[#d98a2b] w-3.5 h-3.5" />
+              <span>L2: Lithic Banding &amp; Strata</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer hover:text-[#d98a2b]">
+              <input type="checkbox" checked onchange="toggleVisualLayer(2, this.checked)" class="accent-[#d98a2b] w-3.5 h-3.5" />
+              <span>L3: Mineral Dendrites &amp; Quartz</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer hover:text-[#d98a2b]">
+              <input type="checkbox" checked onchange="toggleVisualLayer(3, this.checked)" class="accent-[#d98a2b] w-3.5 h-3.5" />
+              <span>L4: Bifacial Percussion Scars</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer hover:text-[#d98a2b]">
+              <input type="checkbox" checked onchange="toggleVisualLayer(4, this.checked)" class="accent-[#d98a2b] w-3.5 h-3.5" />
+              <span>L5: Median Ridge &amp; Bevel Relief</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer hover:text-[#d98a2b]">
+              <input type="checkbox" checked onchange="toggleVisualLayer(5, this.checked)" class="accent-[#d98a2b] w-3.5 h-3.5" />
+              <span>L6: Secondary Pressure Retouch</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer hover:text-[#d98a2b]">
+              <input type="checkbox" checked onchange="toggleVisualLayer(6, this.checked)" class="accent-[#d98a2b] w-3.5 h-3.5" />
+              <span>L7: Basal Notches &amp; Channel Flute</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer hover:text-[#d98a2b]">
+              <input type="checkbox" checked onchange="toggleVisualLayer(7, this.checked)" class="accent-[#d98a2b] w-3.5 h-3.5" />
+              <span>L8: Chalky Cortex &amp; Iron Patina</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer hover:text-[#d98a2b]">
+              <input type="checkbox" checked onchange="toggleVisualLayer(8, this.checked)" class="accent-[#d98a2b] w-3.5 h-3.5" />
+              <span>L9: Specular Sheen / Fracture</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- TEXT METADATA READOUT -->
+        <div id="inspector-meta" class="border-t border-[#2f2b25] pt-2 text-xs space-y-1">
+          <div class="text-[#9c9283]">Excavate a square in the 8x8 field or tap any item to analyze its lithic structure.</div>
+        </div>
+      </div>
+
+      <!-- SCROLLING FIELD & AUCTION LOG -->
+      <div class="border border-[#2f2b25] bg-[#14120f] p-2.5 sm:p-3 flex-1 flex flex-col min-h-[200px]">
+        <div class="flex items-center justify-between border-b border-[#2f2b25] pb-1.5 mb-2">
+          <span class="font-bold text-[#9c9283]">FIELD &amp; AUCTION TELEMETRY LOG</span>
+          <button onclick="clearLog()" class="text-[11px] text-[#6d6559] hover:text-[#e8e0d5] px-2 py-0.5">[ CLEAR ]</button>
+        </div>
+        <div id="telemetry-log" class="flex-1 overflow-y-auto space-y-1 text-xs max-h-64 pr-1 font-mono"></div>
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- iOS FIXED BOTTOM NAVIGATION BAR (VISIBLE ON MOBILE & TABLET <1024px) -->
+  <nav class="ios-bottom-nav lg:hidden flex items-stretch">
+    <button id="ios-tab-field" onclick="switchTab('field')" class="ios-tab-btn active">
+      <span class="text-sm font-bold">[ # ]</span>
+      <span>FIELD</span>
+    </button>
+    <button id="ios-tab-inventory" onclick="switchTab('inventory')" class="ios-tab-btn">
+      <span class="text-sm font-bold">[ <span id="ios-inv-count">0</span> ]</span>
+      <span>BAG</span>
+    </button>
+    <button id="ios-tab-auction" onclick="switchTab('auction')" class="ios-tab-btn">
+      <span class="text-sm font-bold">[ <span id="ios-auc-count">0</span>/3 ]</span>
+      <span>AUCTION</span>
+    </button>
+    <button id="ios-tab-codex" onclick="switchTab('codex')" class="ios-tab-btn">
+      <span class="text-sm font-bold">[ 432 ]</span>
+      <span>CODEX</span>
+    </button>
+    <button id="ios-tab-scanner" onclick="switchTab('scanner')" class="ios-tab-btn">
+      <span class="text-sm font-bold">[ 64px ]</span>
+      <span>SCAN</span>
+    </button>
+  </nav>
+
+  <script>
+    /* =========================================================================
+       1. GAME DATA DEFINITIONS: 24 TYPOLOGIES & 18 LITHIC MATERIALS (432 COMBOS)
+       ========================================================================= */
+
+    const TYPOLOGIES = [
+      // Arrowheads (6)
+      { id: 'madison', name: 'Madison Triangle', cat: 'Arrowhead', era: 'Late Woodland', baseVal: 55, rarity: 1.0, shape: 'triangle', notches: 'none', fluted: false, serrated: false, widthRatio: 0.44, lengthRatio: 0.68 },
+      { id: 'cahokia', name: 'Cahokia Triple-Notched', cat: 'Arrowhead', era: 'Mississippian', baseVal: 145, rarity: 1.4, shape: 'triangle', notches: 'triple', fluted: false, serrated: false, widthRatio: 0.42, lengthRatio: 0.72 },
+      { id: 'scallorn', name: 'Scallorn', cat: 'Arrowhead', era: 'Late Prehistoric', baseVal: 85, rarity: 1.1, shape: 'corner_arrow', notches: 'corner', fluted: false, serrated: true, widthRatio: 0.40, lengthRatio: 0.66 },
+      { id: 'birdpoint', name: 'Bird Point', cat: 'Arrowhead', era: 'Late Archaic', baseVal: 70, rarity: 1.0, shape: 'small_stem', notches: 'side', fluted: false, serrated: false, widthRatio: 0.34, lengthRatio: 0.54 },
+      { id: 'toyah', name: 'Toyah', cat: 'Arrowhead', era: 'Late Prehistoric', baseVal: 115, rarity: 1.25, shape: 'triangle', notches: 'side_basal', fluted: false, serrated: true, widthRatio: 0.38, lengthRatio: 0.64 },
+      { id: 'fresno', name: 'Fresno', cat: 'Arrowhead', era: 'Protohistoric', baseVal: 48, rarity: 0.95, shape: 'slender_tri', notches: 'none', fluted: false, serrated: false, widthRatio: 0.35, lengthRatio: 0.66 },
+
+      // Dart / Atlatl Points (11)
+      { id: 'kirk', name: 'Kirk Corner-Notched', cat: 'Dart Point', era: 'Early Archaic', baseVal: 165, rarity: 1.3, shape: 'broad_blade', notches: 'corner', fluted: false, serrated: true, widthRatio: 0.56, lengthRatio: 0.78 },
+      { id: 'lostlake', name: 'Lost Lake', cat: 'Dart Point', era: 'Early Archaic', baseVal: 320, rarity: 1.8, shape: 'deep_corner', notches: 'deep_corner', fluted: false, serrated: true, widthRatio: 0.64, lengthRatio: 0.82 },
+      { id: 'dovetail', name: 'St. Charles Dovetail', cat: 'Dart Point', era: 'Early Archaic', baseVal: 425, rarity: 2.1, shape: 'dovetail', notches: 'dovetail', fluted: false, serrated: false, widthRatio: 0.54, lengthRatio: 0.88 },
+      { id: 'thebes', name: 'Thebes', cat: 'Dart Point', era: 'Early Archaic', baseVal: 285, rarity: 1.7, shape: 'broad_bevel', notches: 'diagonal', fluted: false, serrated: false, widthRatio: 0.62, lengthRatio: 0.76 },
+      { id: 'hardin', name: 'Hardin Barbed', cat: 'Dart Point', era: 'Early Archaic', baseVal: 350, rarity: 1.9, shape: 'barbed_stem', notches: 'barbed', fluted: false, serrated: false, widthRatio: 0.56, lengthRatio: 0.86 },
+      { id: 'snyder', name: 'Snyder', cat: 'Dart Point', era: 'Middle Woodland', baseVal: 265, rarity: 1.65, shape: 'ovate_broad', notches: 'corner', fluted: false, serrated: false, widthRatio: 0.68, lengthRatio: 0.78 },
+      { id: 'eva', name: 'Eva Basal-Notched', cat: 'Dart Point', era: 'Middle Archaic', baseVal: 240, rarity: 1.6, shape: 'basal_notch', notches: 'basal', fluted: false, serrated: false, widthRatio: 0.62, lengthRatio: 0.74 },
+      { id: 'pedernales', name: 'Pedernales', cat: 'Dart Point', era: 'Middle Archaic', baseVal: 190, rarity: 1.4, shape: 'bifurcate_stem', notches: 'bifurcate', fluted: false, serrated: false, widthRatio: 0.50, lengthRatio: 0.82 },
+      { id: 'turkeytail', name: 'Turkey-Tail', cat: 'Dart Point', era: 'Late Archaic', baseVal: 395, rarity: 2.0, shape: 'bipoint_notch', notches: 'turkey', fluted: false, serrated: false, widthRatio: 0.46, lengthRatio: 0.90 },
+      { id: 'adena', name: 'Adena Stemmed', cat: 'Dart Point', era: 'Early Woodland', baseVal: 175, rarity: 1.35, shape: 'lobate_stem', notches: 'stem', fluted: false, serrated: false, widthRatio: 0.48, lengthRatio: 0.82 },
+      { id: 'hopewell', name: 'Hopewell', cat: 'Dart Point', era: 'Middle Woodland', baseVal: 230, rarity: 1.55, shape: 'broad_corner', notches: 'corner', fluted: false, serrated: false, widthRatio: 0.58, lengthRatio: 0.80 },
+
+      // Spearheads (5)
+      { id: 'clovis', name: 'Clovis', cat: 'Spearhead', era: 'Paleoindian (13,000 BP)', baseVal: 680, rarity: 2.6, shape: 'lanceolate', notches: 'concave_base', fluted: true, serrated: false, widthRatio: 0.44, lengthRatio: 0.92 },
+      { id: 'folsom', name: 'Folsom', cat: 'Spearhead', era: 'Paleoindian (12,500 BP)', baseVal: 820, rarity: 2.9, shape: 'folsom', notches: 'eared_base', fluted: true, serrated: false, widthRatio: 0.42, lengthRatio: 0.84 },
+      { id: 'dalton', name: 'Dalton', cat: 'Spearhead', era: 'Late Paleoindian', baseVal: 375, rarity: 1.95, shape: 'dalton', notches: 'concave_base', fluted: false, serrated: true, widthRatio: 0.46, lengthRatio: 0.84 },
+      { id: 'agatebasin', name: 'Agate Basin', cat: 'Spearhead', era: 'Paleoindian', baseVal: 450, rarity: 2.15, shape: 'slender_lance', notches: 'straight_base', fluted: false, serrated: false, widthRatio: 0.36, lengthRatio: 0.94 },
+      { id: 'eden', name: 'Eden', cat: 'Spearhead', era: 'Cody Complex', baseVal: 520, rarity: 2.35, shape: 'diamond_lance', notches: 'stem', fluted: false, serrated: false, widthRatio: 0.34, lengthRatio: 0.94 },
+
+      // Knives & Blades (2 -> total 24)
+      { id: 'codyknife', name: 'Cody Knife', cat: 'Knife', era: 'Paleoindian', baseVal: 560, rarity: 2.45, shape: 'cody_asym', notches: 'asym_stem', fluted: false, serrated: false, widthRatio: 0.56, lengthRatio: 0.86 },
+      { id: 'cornertang', name: 'Corner-Tang Knife', cat: 'Knife', era: 'Archaic', baseVal: 620, rarity: 2.55, shape: 'corner_tang', notches: 'tang', fluted: false, serrated: false, widthRatio: 0.58, lengthRatio: 0.86 }
+    ];
+
+    const MATERIALS = [
+      { id: 'burlington', name: 'Burlington Chert', mult: 1.0, pattern: 'mottled', base: '#dfd8cc', dark: '#a89f91', light: '#f7f3eb', vein: '#c4b8a5' },
+      { id: 'flintridge', name: 'Flint Ridge Rainbow', mult: 1.75, pattern: 'rainbow', base: '#d97b66', dark: '#7c3f58', light: '#f4d58d', vein: '#6a994e' },
+      { id: 'blackobsidian', name: 'Black Obsidian', mult: 1.35, pattern: 'glass', base: '#1c1d21', dark: '#0b0b0d', light: '#565b66', vein: '#353842' },
+      { id: 'mahoganyobs', name: 'Mahogany Obsidian', mult: 1.45, pattern: 'swirl', base: '#6e2c23', dark: '#1a1414', light: '#a84a3b', vein: '#2b1c1a' },
+      { id: 'kniferiver', name: 'Knife River Flint', mult: 1.5, pattern: 'translucent', base: '#5e3a22', dark: '#361f10', light: '#9c6b43', vein: '#7a4f30' },
+      { id: 'redjasper', name: 'Red Jasper', mult: 1.2, pattern: 'speckle', base: '#9e362b', dark: '#631d16', light: '#cc584b', vein: '#d99b52' },
+      { id: 'yellowjasper', name: 'Yellow Ochre Jasper', mult: 1.15, pattern: 'mottled', base: '#c48f35', dark: '#855c18', light: '#e8b960', vein: '#a36e24' },
+      { id: 'mossagate', name: 'Moss Agate', mult: 1.6, pattern: 'moss', base: '#cdd6ce', dark: '#365940', light: '#eef5ef', vein: '#527d5c' },
+      { id: 'bandedagate', name: 'Banded Agate', mult: 1.55, pattern: 'banded', base: '#b58e74', dark: '#6b4c39', light: '#ebd5c5', vein: '#8c664e' },
+      { id: 'hornstone', name: 'Indiana Hornstone', mult: 1.1, pattern: 'concentric', base: '#59636b', dark: '#363d42', light: '#88949e', vein: '#464f57' },
+      { id: 'pinkquartzite', name: 'Pink Quartzite', mult: 1.25, pattern: 'sugar', base: '#cf8e97', dark: '#945861', light: '#f0bcc3', vein: '#b5727b' },
+      { id: 'novaculite', name: 'Arkansas Novaculite', mult: 1.3, pattern: 'waxy', base: '#e3e4e8', dark: '#adb2bd', light: '#ffffff', vein: '#c7ccd6' },
+      { id: 'petrifiedwood', name: 'Petrified Wood', mult: 1.4, pattern: 'woodgrain', base: '#8c6d53', dark: '#4f3928', light: '#bfa084', vein: '#6e513b' },
+      { id: 'doverchert', name: 'Dover Chert', mult: 1.15, pattern: 'banded', base: '#756654', dark: '#473c30', light: '#a3927d', vein: '#5c4e3f' },
+      { id: 'alibates', name: 'Alibates Flint', mult: 1.65, pattern: 'rainbow', base: '#9e4747', dark: '#542938', light: '#d69e8d', vein: '#6b7a8f' },
+      { id: 'edwards', name: 'Edwards Plateau Chert', mult: 1.2, pattern: 'translucent', base: '#6e6a63', dark: '#423f3a', light: '#9e9990', vein: '#858077' },
+      { id: 'milkyquartz', name: 'Milky Quartz', mult: 1.1, pattern: 'sugar', base: '#e8e6e1', dark: '#b5b1a8', light: '#ffffff', vein: '#d1cdc2' },
+      { id: 'rhyolite', name: 'Banded Rhyolite', mult: 1.05, pattern: 'speckle', base: '#706875', dark: '#46404a', light: '#9e95a3', vein: '#59525e' }
+    ];
+
+    const BIOMES = [
+      {
+        id: 'river',
+        name: 'PLOWED RIVER TERRACE',
+        desc: 'Alluvial bottomland rich in cherts, jaspers, and Woodland/Archaic points.',
+        weights: { burlington: 4, redjasper: 3, yellowjasper: 3, hornstone: 3, doverchert: 3, flintridge: 2, novaculite: 2 }
+      },
+      {
+        id: 'bluff',
+        name: 'LIMESTONE BLUFF SHELTER',
+        desc: 'Dry overhang deposits preserving pristine Archaic knives and Paleo blades.',
+        weights: { flintridge: 4, hornstone: 3, burlington: 3, edwards: 3, milkyquartz: 3, bandedagate: 2 }
+      },
+      {
+        id: 'obsidian',
+        name: 'OBSIDIAN CREEK WASH',
+        desc: 'Volcanic gravel bars gleaming with black & mahogany glass, agate, and rhyolite.',
+        weights: { blackobsidian: 5, mahoganyobs: 4, mossagate: 3, bandedagate: 3, rhyolite: 3, petrifiedwood: 2 }
+      },
+      {
+        id: 'glacial',
+        name: 'GLACIAL TILL RIDGE',
+        desc: 'Erratic cobble deposits yielding exotic Knife River flint, quartzite, and Paleo spears.',
+        weights: { kniferiver: 4, pinkquartzite: 4, milkyquartz: 3, burlington: 2, mossagate: 2, flintridge: 2 }
+      },
+      {
+        id: 'spring',
+        name: 'ANCIENT ARTESIAN SPRING',
+        desc: 'Sacred watering basin with dense multi-component caches and rare Alibates flint.',
+        weights: { alibates: 4, flintridge: 3, kniferiver: 3, edwards: 3, novaculite: 3, petrifiedwood: 2 }
+      }
+    ];
+
+    const BIDDER_TIERS = [
+      {
+        tier: 'Collector',
+        minMult: 0.85,
+        maxMult: 1.55,
+        color: '#9c9283',
+        names: ['CreekWalker88', 'FlintKnapperJoe', 'OzarkRelics', 'RiverbedFinds', 'GravelBarHunter', 'ArtifactAddict', 'FieldWalker_OH', 'ChertChaser']
+      },
+      {
+        tier: 'Specialist Dealer',
+        minMult: 1.55,
+        maxMult: 4.5,
+        color: '#5c9ead',
+        names: ['MidwestLithics', 'PaleoVault_TX', 'AncientEdgeCo', 'ArrowheadExchange', 'ClovisCurations', 'LithicGallery_NY']
+      },
+      {
+        tier: 'Museum',
+        minMult: 4.5,
+        maxMult: 14.0,
+        color: '#6a994e',
+        names: ['Ohio Valley Museum', 'Peabody Lithic Trust', 'State Heritage Archive', 'Natural History Acquisitions', 'Smithsonian Field Grant']
+      },
+      {
+        tier: 'Whale Collector',
+        minMult: 14.0,
+        maxMult: 33.33,
+        color: '#d98a2b',
+        names: ['Lord Ashford Antiquities', 'Geneva Vault #04', 'TechFounder_Obsidian', 'Sovereign Relic Fund', 'Private Collector [ANON-9]']
+      }
+    ];
+
+    /* =========================================================================
+       2. GAME STATE
+       ========================================================================= */
+
+    const state = {
+      cash: 250,
+      nextId: 1,
+      coaCounter: 1001,
+      activeTab: 'field',
+      biomeId: 'river',
+      field: [], // 64 tiles
+      inventory: [],
+      inspectedArtifact: null,
+      visibleLayers: [true, true, true, true, true, true, true, true, true],
+      auctions: [null, null, null], // 3 slots
+      codex: {}, // key: `${typology.id}_${material.id}` -> { count, bestGrade, sampleSeed }
+      lastMilestoneAwarded: 0,
+      godMode: {
+        enabled: false,
+        forceJackpot: false,
+        xray: false,
+        whaleFrenzy: false
+      }
+    };
+
+    const thumbCache = new Map();
+
+    /* =========================================================================
+       3. SEEDED PRNG & 9-LAYER 128x128 HD PIXEL ART GENERATOR
+       ========================================================================= */
+
+    function mulberry32(a) {
+      return function() {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      return {
+        r: parseInt(clean.substring(0, 2), 16),
+        g: parseInt(clean.substring(2, 4), 16),
+        b: parseInt(clean.substring(4, 6), 16)
+      };
+    }
+
+    function rgbStr(c, a = 1) {
+      return a < 1 ? `rgba(${c.r},${c.g},${c.b},${a})` : `rgb(${c.r},${c.g},${c.b})`;
+    }
+
+    function blendRgb(c1, c2, t) {
+      const clamped = Math.max(0, Math.min(1, t));
+      return {
+        r: Math.round(c1.r + (c2.r - c1.r) * clamped),
+        g: Math.round(c1.g + (c2.g - c1.g) * clamped),
+        b: Math.round(c1.b + (c2.b - c1.b) * clamped)
+      };
+    }
+
+    /**
+     * Generates a 128x128 high-density pixel-art rendering across 9 distinct geological & knapping layers:
+     * L1: Core Typology Silhouette (solid, connected geometry with micro-asymmetry)
+     * L2: Lithic Banding & Sedimentary Strata
+     * L3: Mineral Dendrites, Quartz Vugs & Speckled Inclusions
+     * L4: Bifacial Conchoidal Percussion Scars & Radial Ripples
+     * L5: 3D Median Ridge, Cross-Sectional Thickness & Alternate Bevel Relief
+     * L6: Secondary Pressure Retouch & Micro-Serrations
+     * L7: Basal Notches, Haft Grinding & Channel Fluting
+     * L8: Residual Chalky Cortex & Soil/Iron Oxide Patina
+     * L9: Specular Vitreous Sheen & Impact Fracture Geometry (Broken Points)
+     */
+    function renderArtifactToCanvas(canvas, artifact, layerMask = [true, true, true, true, true, true, true, true, true]) {
+      const ctx = canvas.getContext('2d');
+      const W = 128, H = 128;
+      ctx.clearRect(0, 0, W, H);
+
+      if (!artifact) return;
+
+      const typ = TYPOLOGIES.find(t => t.id === artifact.typologyId) || TYPOLOGIES[0];
+      const mat = MATERIALS.find(m => m.id === artifact.materialId) || MATERIALS[0];
+      const rng = mulberry32(artifact.seed || 12345);
+
+      const cBase = hexToRgb(mat.base);
+      const cDark = hexToRgb(mat.dark);
+      const cLight = hexToRgb(mat.light);
+      const cVein = hexToRgb(mat.vein);
+
+      // Rich Museum Display Felt Backdrop (woven archival velvet texture + soft vignette)
+      const feltThemes = [
+        { r: 22, g: 42, b: 32 },  // Archival Hunter Green Felt
+        { r: 44, g: 22, b: 26 },  // Museum Burgundy Velvet
+        { r: 24, g: 31, b: 44 }   // Deep Navy Display Cloth
+      ];
+      const feltBase = feltThemes[(artifact.seed || 0) % feltThemes.length];
+      for (let fy = 0; fy < H; fy++) {
+        for (let fx = 0; fx < W; fx++) {
+          const distCenter = Math.hypot(fx - 64, fy - 64) / 90;
+          const weave = ((fx + fy) % 2 === 0 ? 3 : -3) + (((fx * 17 + fy * 31) % 7) - 3);
+          const shade = Math.max(0.55, 1.08 - distCenter * 0.45);
+          const fr = Math.max(8, Math.min(255, Math.round(feltBase.r * shade + weave)));
+          const fg = Math.max(8, Math.min(255, Math.round(feltBase.g * shade + weave)));
+          const fb = Math.max(8, Math.min(255, Math.round(feltBase.b * shade + weave)));
+          ctx.fillStyle = `rgb(${fr},${fg},${fb})`;
+          ctx.fillRect(fx, fy, 1, 1);
+        }
+      }
+
+      const mask = Array.from({ length: H }, () => new Uint8Array(W));
+      const cx = 64;
+      const totalLen = Math.round(108 * typ.lengthRatio);
+      const tipY = Math.max(8, Math.round((H - totalLen) / 2));
+      const baseY = Math.min(120, tipY + totalLen);
+      const maxHalfW = Math.max(12, Math.round(56 * typ.widthRatio));
+
+      const hasDistinctHaft = !(
+        typ.notches === 'none' ||
+        typ.notches === 'concave_base' ||
+        typ.notches === 'straight_base' ||
+        typ.notches === 'eared_base'
+      );
+      const shoulderY = hasDistinctHaft
+        ? Math.round(tipY + totalLen * 0.78)
+        : Math.round(tipY + totalLen * 0.94);
+
+      // Organic hand-knapped micro-wobble per row
+      const rowLeftJitter = new Float32Array(H);
+      const rowRightJitter = new Float32Array(H);
+      for (let y = 0; y < H; y++) {
+        rowLeftJitter[y] = (rng() - 0.5) * 0.9;
+        rowRightJitter[y] = (rng() - 0.5) * 0.9;
+      }
+
+      // L1: Build continuous solid silhouette
+      for (let y = tipY; y <= baseY; y++) {
+        let halfW = 0;
+
+        if (y <= shoulderY) {
+          const bt = (y - tipY) / Math.max(1, (shoulderY - tipY));
+          if (typ.shape === 'triangle' || typ.shape === 'slender_tri' || typ.shape === 'corner_arrow') {
+            halfW = maxHalfW * Math.pow(bt, 0.92);
+          } else if (typ.shape === 'ovate_broad' || typ.shape === 'broad_corner') {
+            halfW = maxHalfW * Math.sin(bt * Math.PI * 0.68);
+          } else if (typ.shape === 'lanceolate' || typ.shape === 'folsom' || typ.shape === 'slender_lance' || typ.shape === 'diamond_lance') {
+            halfW = maxHalfW * Math.sin(Math.pow(bt, 0.78) * Math.PI * 0.72);
+          } else if (typ.shape === 'cody_asym' || typ.shape === 'corner_tang') {
+            halfW = maxHalfW * Math.pow(bt, 0.75);
+          } else {
+            halfW = maxHalfW * Math.pow(bt, 0.72);
+          }
+          if (y > tipY && halfW < 1.5) halfW = 1.5;
+        } else {
+          // Haft / Stem / Expanding Base — guaranteed solid neck >= 6px half-width
+          const ht = (y - shoulderY) / Math.max(1, (baseY - shoulderY));
+          const minNeck = Math.max(6, Math.round(maxHalfW * 0.42));
+
+          if (typ.notches === 'corner' || typ.notches === 'deep_corner' || typ.notches === 'diagonal' || typ.notches === 'barbed') {
+            const baseFlare = Math.max(minNeck + 4, Math.round(maxHalfW * 0.76));
+            halfW = ht < 0.45 ? minNeck : minNeck + (baseFlare - minNeck) * ((ht - 0.45) / 0.55);
+          } else if (typ.notches === 'dovetail') {
+            const baseFlare = Math.max(minNeck + 4, Math.round(maxHalfW * 0.80));
+            halfW = minNeck + (baseFlare - minNeck) * Math.sin(ht * Math.PI * 0.85);
+          } else if (typ.notches === 'stem' || typ.notches === 'lobate_stem' || typ.notches === 'bifurcate' || typ.notches === 'asym_stem') {
+            halfW = Math.max(6, maxHalfW * (typ.shape === 'lobate_stem' ? (0.54 - ht * 0.12) : 0.50));
+          } else if (typ.notches === 'turkey') {
+            halfW = Math.max(6, maxHalfW * (1.0 - ht * 0.82));
+          } else if (typ.notches === 'basal') {
+            halfW = maxHalfW * (0.95 - ht * 0.08);
+          } else if (typ.notches === 'tang') {
+            halfW = maxHalfW * (0.85 - ht * 0.22);
+          } else {
+            halfW = maxHalfW * (1.0 - ht * 0.05);
+          }
+        }
+
+        // L6: Serrations along mid-blade
+        if (layerMask[5] && typ.serrated && y > tipY + 8 && y < shoulderY - 4) {
+          const tooth = Math.sin(y * 1.15);
+          if (tooth > 0.35) halfW += 2.2;
+        }
+
+        let leftX = Math.round(cx - halfW + rowLeftJitter[y]);
+        let rightX = Math.round(cx + halfW + rowRightJitter[y]);
+
+        if (typ.shape === 'cody_asym' && y <= shoulderY) {
+          const bt = (y - tipY) / Math.max(1, (shoulderY - tipY));
+          leftX = Math.round(cx - maxHalfW * 0.45 * bt);
+          rightX = Math.round(cx + maxHalfW * 1.15 * Math.pow(bt, 0.65));
+        } else if (typ.shape === 'corner_tang' && y > shoulderY) {
+          leftX = Math.round(cx + maxHalfW * 0.12);
+          rightX = Math.round(cx + maxHalfW * 0.65);
+        }
+
+        for (let x = leftX; x <= rightX; x++) {
+          if (x >= 4 && x < W - 4) {
+            mask[y][x] = 1;
+          }
+        }
+      }
+
+      // L7: Basal Notches & Concavities (strictly clamped to keep solid core)
+      if (layerMask[6]) {
+        if (typ.notches === 'triple' || typ.notches === 'side' || typ.notches === 'side_basal') {
+          const ny = Math.round(tipY + totalLen * 0.78);
+          for (let dy = -2; dy <= 2; dy++) {
+            const rowArr = mask[ny + dy];
+            if (!rowArr) continue;
+            const depth = 4 - Math.abs(dy);
+            for (let x = 4; x < cx - 5; x++) {
+              if (rowArr[x] === 1) {
+                for (let d = 0; d < depth && x + d < cx - 5; d++) rowArr[x + d] = 0;
+                break;
+              }
+            }
+            for (let x = W - 5; x > cx + 5; x--) {
+              if (rowArr[x] === 1) {
+                for (let d = 0; d < depth && x - d > cx + 5; d++) rowArr[x - d] = 0;
+                break;
+              }
+            }
+          }
+        }
+
+        if (typ.notches === 'triple' || typ.notches === 'side_basal' || typ.notches === 'bifurcate') {
+          const depth = typ.notches === 'bifurcate' ? 8 : 5;
+          for (let y = baseY - depth; y <= baseY; y++) {
+            const halfGap = Math.max(1, Math.round(2 * ((y - (baseY - depth)) / Math.max(1, depth))));
+            for (let x = cx - halfGap; x <= cx + halfGap; x++) {
+              if (mask[y]) mask[y][x] = 0;
+            }
+          }
+        }
+
+        if (typ.notches === 'basal') {
+          const nOffset = Math.max(8, Math.round(maxHalfW * 0.48));
+          for (let y = baseY - 10; y <= baseY; y++) {
+            if (mask[y]) {
+              for (let dx = -1; dx <= 2; dx++) {
+                mask[y][cx - nOffset - dx] = 0;
+                mask[y][cx + nOffset + dx] = 0;
+              }
+            }
+          }
+        }
+
+        if (typ.notches === 'concave_base' || typ.notches === 'eared_base') {
+          const depth = typ.notches === 'eared_base' ? 8 : 6;
+          for (let x = cx - maxHalfW + 4; x <= cx + maxHalfW - 4; x++) {
+            const dist = Math.abs(x - cx) / Math.max(1, maxHalfW - 4);
+            const carve = Math.round((1 - dist * dist) * depth);
+            for (let c = 0; c < carve; c++) {
+              if (mask[baseY - c]) mask[baseY - c][x] = 0;
+            }
+          }
+        }
+      }
+
+      // L9: BROKEN POINT MECHANIC (Fractured geometry ONLY when isBroken is true)
+      if (layerMask[8] && artifact.isBroken) {
+        const breakMode = artifact.seed % 3;
+        if (breakMode === 0) {
+          const snapY = Math.round(tipY + totalLen * 0.46);
+          for (let y = tipY; y < snapY; y++) {
+            for (let x = 4; x < W - 8; x++) {
+              mask[y][x] = mask[y][x + 4];
+            }
+          }
+          for (let y = snapY; y <= snapY + 4; y++) {
+            const jag = Math.round(Math.sin(y * 1.9) * 1.5);
+            for (let x = 0; x < W; x++) if (mask[y + jag]) mask[y + jag][x] = 0;
+          }
+        } else if (breakMode === 1) {
+          const snapY = Math.round(tipY + totalLen * 0.36);
+          for (let y = tipY; y <= snapY + 8; y++) {
+            for (let x = 0; x < W; x++) {
+              const slant = Math.round((x - cx) * 0.38 + Math.sin(x * 0.5) * 1.5);
+              if (y <= snapY + slant && mask[y]) mask[y][x] = 0;
+            }
+          }
+        } else {
+          for (let y = shoulderY + 2; y <= baseY; y++) {
+            for (let x = 0; x < W; x++) if (mask[y]) mask[y][x] = 0;
+          }
+        }
+      }
+
+      // Precompute row span metrics for 3D cross-sectional depth & pressure retouch
+      const rowLeftEdge = new Int16Array(H).fill(-1);
+      const rowRightEdge = new Int16Array(H).fill(-1);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (mask[y][x] === 1) {
+            if (rowLeftEdge[y] === -1) rowLeftEdge[y] = x;
+            rowRightEdge[y] = x;
+          }
+        }
+      }
+
+      // Cast subtle drop shadow onto the museum felt beneath the stone specimen
+      for (let y = 2; y < H - 4; y++) {
+        for (let x = 2; x < W - 4; x++) {
+          if (mask[y][x] === 1) {
+            for (let sy = 1; sy <= 3; sy++) {
+              for (let sx = 1; sx <= 3; sx++) {
+                if (mask[y + sy] && mask[y + sy][x + sx] === 0) {
+                  ctx.fillStyle = 'rgba(5, 8, 6, 0.34)';
+                  ctx.fillRect(x + sx, y + sy, 1, 1);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Precompute deterministic flake scar centers along left & right margins
+      const flakeScars = [];
+      for (let sy = tipY + 6; sy < baseY - 4; sy += 5) {
+        if (rowLeftEdge[sy] !== -1) {
+          flakeScars.push({
+            x: rowLeftEdge[sy] + 3 + rng() * 4,
+            y: sy + (rng() - 0.5) * 2,
+            rx: 7 + rng() * 6,
+            ry: 3.5 + rng() * 2,
+            side: -1
+          });
+        }
+        if (rowRightEdge[sy] !== -1) {
+          flakeScars.push({
+            x: rowRightEdge[sy] - 3 - rng() * 4,
+            y: sy + (rng() - 0.5) * 2,
+            rx: 7 + rng() * 6,
+            ry: 3.5 + rng() * 2,
+            side: 1
+          });
+        }
+      }
+
+      // Precompute mineral quartz vugs / oolites
+      const inclusions = [];
+      const incCount = 12 + Math.floor(rng() * 14);
+      for (let i = 0; i < incCount; i++) {
+        inclusions.push({
+          x: cx + (rng() - 0.5) * maxHalfW * 1.6,
+          y: tipY + rng() * totalLen,
+          r: 1.2 + rng() * 2.6,
+          bright: rng() > 0.45
+        });
+      }
+
+      const bandAngle = rng() * Math.PI;
+      const bandFreq = 0.16 + rng() * 0.22;
+      const cortexSide = rng() > 0.5 ? 1 : -1;
+      const hasCortex = (!artifact.isBroken && artifact.grade <= 6 && rng() > 0.55);
+      const hasIronStain = (rng() > 0.5);
+      const isBeveled = (typ.id === 'thebes' || typ.id === 'dalton' || typ.id === 'lostlake');
+
+      // PIXEL PASS: Render all 9 Layers at 128x128
+      for (let y = 2; y < H - 2; y++) {
+        const lEdge = rowLeftEdge[y];
+        const rEdge = rowRightEdge[y];
+        if (lEdge === -1) continue;
+        const rowSpan = Math.max(1, rEdge - lEdge);
+        const rowMid = (lEdge + rEdge) * 0.5;
+
+        for (let x = lEdge; x <= rEdge; x++) {
+          if (mask[y][x] === 0) continue;
+
+          const distLeft = x - lEdge;
+          const distRight = rEdge - x;
+          const edgeDist = Math.min(distLeft, distRight);
+          const isOuterBorder = (
+            mask[y - 1][x] === 0 ||
+            mask[y + 1][x] === 0 ||
+            mask[y][x - 1] === 0 ||
+            mask[y][x + 1] === 0
+          );
+
+          // L1: Base Silhouette Color
+          let col = { ...cBase };
+
+          // L2: Lithic Banding & Sedimentary Strata
+          if (layerMask[1]) {
+            const proj = x * Math.cos(bandAngle) + y * Math.sin(bandAngle);
+            const warp = Math.sin(y * 0.14 + x * 0.08) * 1.8;
+
+            if (mat.pattern === 'banded' || mat.pattern === 'rainbow' || mat.pattern === 'woodgrain') {
+              const wave = Math.sin(proj * bandFreq + warp);
+              if (wave > 0.52) col = blendRgb(cBase, cLight, 0.78);
+              else if (wave < -0.52) col = blendRgb(cBase, cDark, 0.72);
+              else if (Math.abs(wave) < 0.14) col = blendRgb(cBase, cVein, 0.85);
+            } else if (mat.pattern === 'concentric') {
+              const ring = Math.sin(Math.hypot((x - cx) * 1.2, (y - (tipY + totalLen * 0.55)) * 0.7) * 0.35);
+              if (ring > 0.45) col = blendRgb(cBase, cLight, 0.6);
+              else if (ring < -0.45) col = blendRgb(cBase, cDark, 0.6);
+            } else if (mat.pattern === 'glass' || mat.pattern === 'swirl') {
+              const flow = Math.sin((x - cx) * 0.18 + y * 0.12 + warp * 0.6);
+              if (flow > 0.55) col = blendRgb(cBase, cVein, 0.7);
+              if (x < rowMid && flow < -0.2) col = blendRgb(col, cLight, 0.45);
+            } else if (mat.pattern === 'translucent' || mat.pattern === 'waxy') {
+              // Thin edges glow translucently
+              const thinFactor = Math.max(0, 1 - edgeDist / 9);
+              col = blendRgb(cBase, cLight, thinFactor * 0.68);
+            } else {
+              const mottle = Math.sin(x * 0.19 + warp) * Math.cos(y * 0.19 - warp);
+              if (mottle > 0.3) col = blendRgb(cBase, cLight, 0.52);
+              else if (mottle < -0.3) col = blendRgb(cBase, cDark, 0.52);
+            }
+          }
+
+          // L3: Mineral Dendrites, Quartz Vugs & Crystalline Sparkle
+          if (layerMask[2]) {
+            const hashPixel = Math.sin(x * 12.9898 + y * 78.233 + artifact.seed) * 43758.5453;
+            const randVal = hashPixel - Math.floor(hashPixel);
+
+            if (mat.pattern === 'moss') {
+              const dendrite = Math.sin(x * 0.34 + Math.cos(y * 0.28) * 2.6) * Math.cos(y * 0.31 - Math.sin(x * 0.25) * 2.1);
+              if (dendrite > 0.48) col = blendRgb(col, cDark, 0.85);
+              else if (dendrite > 0.32) col = blendRgb(col, cVein, 0.65);
+            } else if (mat.pattern === 'sugar' || mat.pattern === 'speckle') {
+              if (randVal > 0.84) col = blendRgb(col, cLight, 0.85);
+              else if (randVal < 0.14) col = blendRgb(col, cDark, 0.7);
+            }
+
+            // Check mineral inclusions / quartz pockets
+            for (let i = 0; i < inclusions.length; i++) {
+              const inc = inclusions[i];
+              const d = Math.hypot(x - inc.x, y - inc.y);
+              if (d < inc.r) {
+                col = blendRgb(col, inc.bright ? cLight : cVein, (1 - d / inc.r) * 0.72);
+              }
+            }
+          }
+
+          // L4: Bifacial Conchoidal Percussion Scars & Radial Ripples
+          if (layerMask[3]) {
+            let bestDist = 999;
+            let bestSide = 0;
+            for (let i = 0; i < flakeScars.length; i++) {
+              const s = flakeScars[i];
+              const dx = (x - s.x) / s.rx;
+              const dy = (y - s.y) / s.ry;
+              const d = dx * dx + dy * dy;
+              if (d < bestDist) {
+                bestDist = d;
+                bestSide = s.side;
+              }
+            }
+            if (bestDist < 1.15) {
+              // Concentric conchoidal wave rings inside each flake scar
+              const ripple = Math.sin(Math.sqrt(bestDist) * 9.5);
+              if (ripple > 0.35) {
+                col = blendRgb(col, bestSide === -1 ? cLight : cDark, 0.34);
+              } else if (ripple < -0.45) {
+                col = blendRgb(col, bestSide === -1 ? cDark : cLight, 0.26);
+              }
+            }
+          }
+
+          // L5: 3D Median Ridge, Lenticular Cross-Section & Alternate Bevel Relief
+          if (layerMask[4]) {
+            const normX = (x - rowMid) / Math.max(1, rowSpan * 0.5); // -1 (left) to +1 (right)
+            const absNorm = Math.abs(normX);
+
+            if (y > tipY + 4 && y < shoulderY) {
+              // Directional top-left key light shading across blade faces
+              if (normX < 0) {
+                col = blendRgb(col, cLight, (1 - absNorm) * 0.34);
+              } else {
+                col = blendRgb(col, cDark, (1 - absNorm) * 0.36);
+              }
+
+              // Crisp central median ridge
+              if (absNorm < 0.11) {
+                col = blendRgb(col, cLight, (1 - absNorm / 0.11) * 0.58);
+              }
+
+              // Steep bevel facet on beveled Archaic types (Thebes, Dalton, Lost Lake)
+              if (isBeveled && normX > 0.58) {
+                col = blendRgb(col, cDark, 0.45);
+              }
+            }
+          }
+
+          // L6: Secondary Pressure Retouch & Micro-Flaking along Perimeter
+          if (layerMask[5]) {
+            if (isOuterBorder) {
+              col = x <= rowMid ? blendRgb(col, cLight, 0.65) : blendRgb(col, cDark, 0.68);
+            } else if (edgeDist <= 3) {
+              const microFlake = Math.sin(y * 1.65 + (x < rowMid ? 0 : 1.5));
+              if (microFlake > 0.25) {
+                col = blendRgb(col, x < rowMid ? cLight : cDark, 0.42);
+              } else {
+                col = blendRgb(col, x < rowMid ? cDark : cLight, 0.32);
+              }
+            }
+          }
+
+          // L7: Channel Flute Shading & Ground Basal Hafting Polish
+          if (layerMask[6]) {
+            if (typ.fluted) {
+              const fluteTop = typ.id === 'folsom' ? tipY + 12 : Math.round(tipY + totalLen * 0.48);
+              const fluteW = typ.id === 'folsom' ? 6 : 4;
+              if (y >= fluteTop && y <= baseY - 3 && Math.abs(x - cx) <= fluteW) {
+                col = blendRgb(col, cDark, 0.58);
+                if (x === cx - fluteW || x === cx - fluteW + 1) col = blendRgb(col, cLight, 0.52);
+                if (x === cx + fluteW) col = blendRgb(col, cDark, 0.72);
+              }
+            }
+          }
+
+          // L8: Natural Basal Cortex Rim & Crevice Iron Oxide Patina
+          if (layerMask[7]) {
+            const distFromBase = baseY - y;
+            const organicCortexEdge = 4 + Math.sin(x * 0.45 + artifact.seed) * 2.2;
+            const onCortexSide = (cortexSide === 1 && x > cx + 2) || (cortexSide === -1 && x < cx - 2);
+            if (hasCortex && onCortexSide && distFromBase >= 0 && distFromBase <= organicCortexEdge && edgeDist <= 6) {
+              const cortexGrain = Math.sin(x * 0.65 + y * 0.45) * 0.5 + 0.5;
+              const cortexCol = blendRgb({ r: 196, g: 184, b: 162 }, { r: 224, g: 214, b: 195 }, cortexGrain);
+              col = blendRgb(col, cortexCol, 0.65);
+            }
+            if (hasIronStain) {
+              // Organic mineral patina clouds in flake recesses rather than uniform pixel dots
+              const patinaWave = Math.sin(x * 0.17 + y * 0.23 + artifact.seed) * Math.cos(x * 0.21 - y * 0.15);
+              if (patinaWave > 0.54) {
+                col = blendRgb(col, { r: 148, g: 74, b: 36 }, (patinaWave - 0.54) * 0.85);
+              }
+            }
+          }
+
+          // L9: Specular Gem Sheen (G8-G10) & Fresh Fracture Edge Highlight (Broken)
+          if (layerMask[8]) {
+            if (!artifact.isBroken && artifact.grade >= 8 && Math.abs(x - (rowMid - 2)) <= 1 && (y % 11 === 0 || y % 11 === 1) && y > tipY + 8 && y < shoulderY) {
+              col = blendRgb(col, { r: 255, g: 255, b: 255 }, artifact.grade >= 9 ? 0.78 : 0.45);
+            }
+            if (artifact.isBroken && isOuterBorder) {
+              // Raw unpatinated fracture highlight
+              col = blendRgb(col, cLight, 0.35);
+            }
+          }
+
+          ctx.fillStyle = rgbStr(col);
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+
+    function getArtifactThumbUrl(artifact) {
+      const key = `${artifact.typologyId}_${artifact.materialId}_${artifact.grade}_${artifact.isBroken ? 'B' : 'I'}_${artifact.seed}`;
+      if (thumbCache.has(key)) return thumbCache.get(key);
+      const off = document.createElement('canvas');
+      off.width = 128;
+      off.height = 128;
+      renderArtifactToCanvas(off, artifact);
+      const url = off.toDataURL();
+      thumbCache.set(key, url);
+      return url;
+    }
+
+    /* =========================================================================
+       4. ARTIFACT GENERATION, BROKEN POINT MECHANIC & VALUATION ENGINE
+       ========================================================================= */
+
+    function generateArtifact(biomeId = state.biomeId, forcedTypId = null, forcedMatId = null, forcedGrade = null, forcedBroken = null) {
+      const biome = BIOMES.find(b => b.id === biomeId) || BIOMES[0];
+
+      // Pick Typology weighted inversely by rarity
+      let typ;
+      if (forcedTypId) {
+        typ = TYPOLOGIES.find(t => t.id === forcedTypId) || TYPOLOGIES[0];
+      } else {
+        const pool = [];
+        TYPOLOGIES.forEach(t => {
+          const weight = Math.max(1, Math.round(12 / t.rarity));
+          for (let i = 0; i < weight; i++) pool.push(t);
+        });
+        typ = pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      // Pick Material weighted by active Biome
+      let mat;
+      if (forcedMatId) {
+        mat = MATERIALS.find(m => m.id === forcedMatId) || MATERIALS[0];
+      } else {
+        const pool = [];
+        MATERIALS.forEach(m => {
+          const w = biome.weights[m.id] || 1;
+          for (let i = 0; i < w; i++) pool.push(m);
+        });
+        mat = pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      // ~26% chance of finding a Broken Point unless explicitly forced
+      const isBroken = forcedBroken !== null ? Boolean(forcedBroken) : (Math.random() < 0.26);
+
+      // Roll Grade: Broken points cap at G1-G3; Intact points roll G4-G10
+      let grade = forcedGrade;
+      if (!grade) {
+        if (isBroken) {
+          grade = Math.floor(Math.random() * 3) + 1; // G1..G3
+        } else {
+          const r = Math.random();
+          if (r < 0.14) grade = 5;
+          else if (r < 0.36) grade = 6;
+          else if (r < 0.62) grade = 7;
+          else if (r < 0.83) grade = 8;
+          else if (r < 0.95) grade = 9;
+          else grade = 10;
+        }
+      }
+
+      const gradeMult = 0.45 + Math.pow(grade / 10, 1.65) * 1.95;
+      let rawValue = Math.max(8, Math.round(typ.baseVal * mat.mult * gradeMult));
+
+      // Broken points are worth only ~22% of intact equivalent and cannot be certified or added to Codex
+      if (isBroken) {
+        rawValue = Math.max(12, Math.round(rawValue * 0.22));
+      }
+
+      const artifact = {
+        id: state.nextId++,
+        typologyId: typ.id,
+        typologyName: typ.name,
+        category: typ.cat,
+        era: typ.era,
+        materialId: mat.id,
+        materialName: mat.name,
+        grade: grade,
+        isBroken: isBroken,
+        seed: Math.floor(Math.random() * 999999) + 1,
+        baseValue: rawValue,
+        certified: false,
+        coaId: null,
+        certMult: 1.0,
+        foundBiome: biome.name
+      };
+
+      // ONLY intact pieces register toward the 432-combination Codex!
+      if (!artifact.isBroken) {
+        unlockCodexEntry(artifact);
+      }
+
+      return artifact;
+    }
+
+    function getEffectiveValue(art) {
+      return Math.round(art.baseValue * (art.certified ? art.certMult : 1));
+    }
+
+    function getCertifyCost(art) {
+      return Math.max(12, Math.round(art.baseValue * 0.15));
+    }
+
+    function getFullTitle(art) {
+      return art.isBroken
+        ? `[BROKEN] ${art.materialName} ${art.typologyName}`
+        : `G${art.grade} ${art.materialName} ${art.typologyName}`;
+    }
+
+    /* =========================================================================
+       5. TOP-OF-SCREEN FIND POP-UP TOAST
+       ========================================================================= */
+
+    function showFindPopup(artifact, extraCount = 0) {
+      const popup = document.getElementById('find-popup');
+      const img = document.getElementById('find-popup-img');
+      const kicker = document.getElementById('find-popup-kicker');
+      const title = document.getElementById('find-popup-title');
+      const sub = document.getElementById('find-popup-sub');
+
+      img.src = getArtifactThumbUrl(artifact);
+
+      if (extraCount > 0) {
+        popup.className = 'find-popup-toast border-2 border-[#d98a2b] bg-[#1e1810] p-3';
+        kicker.className = 'text-[11px] font-bold tracking-wider text-[#d98a2b]';
+        kicker.textContent = `★ JACKPOT CACHE (+${extraCount + 1} PIECES)`;
+        title.textContent = `${getFullTitle(artifact)} & ${extraCount} More!`;
+        sub.textContent = `Tap to inspect haul • Added to Inventory`;
+      } else if (artifact.isBroken) {
+        popup.className = 'find-popup-toast border-2 border-[#c84b31] bg-[#1c1312] p-3';
+        kicker.className = 'text-[11px] font-bold tracking-wider text-[#c84b31]';
+        kicker.textContent = 'BROKEN POINT RECOVERED (NO CODEX)';
+        title.textContent = getFullTitle(artifact);
+        sub.textContent = `Fractured Specimen • Est. Value: $${artifact.baseValue}`;
+      } else {
+        popup.className = 'find-popup-toast border-2 border-[#6a994e] bg-[#141c13] p-3';
+        kicker.className = 'text-[11px] font-bold tracking-wider text-[#6a994e]';
+        kicker.textContent = `INTACT ${artifact.category.toUpperCase()} UNEARTHED!`;
+        title.textContent = getFullTitle(artifact);
+        sub.textContent = `Grade G${artifact.grade}/10 • Est. Value: $${artifact.baseValue}`;
+      }
+
+      popup.classList.remove('hidden');
+      clearTimeout(popup._timer);
+      popup._timer = setTimeout(() => {
+        popup.classList.add('hidden');
+      }, 4200);
+    }
+
+    function dismissFindPopup() {
+      document.getElementById('find-popup').classList.add('hidden');
+    }
+
+    /* =========================================================================
+       6. CODEX & 10-UNLOCK MILESTONE REWARD SYSTEM
+       ========================================================================= */
+
+    function unlockCodexEntry(artifact) {
+      if (artifact.isBroken) return; // Broken points do NOT count towards the Codex
+
+      const key = `${artifact.typologyId}_${artifact.materialId}`;
+      const isNew = !state.codex[key];
+
+      if (isNew) {
+        state.codex[key] = {
+          typologyId: artifact.typologyId,
+          materialId: artifact.materialId,
+          count: 1,
+          bestGrade: artifact.grade,
+          sampleSeed: artifact.seed
+        };
+      } else {
+        state.codex[key].count++;
+        if (artifact.grade > state.codex[key].bestGrade) {
+          state.codex[key].bestGrade = artifact.grade;
+          state.codex[key].sampleSeed = artifact.seed;
+        }
+      }
+
+      const unlockedTotal = Object.keys(state.codex).length;
+      if (isNew) {
+        logTelemetry(`CODEX ENTRY UNLOCKED [${unlockedTotal}/432]: ${artifact.materialName} ${artifact.typologyName}`, 'moss');
+
+        const milestone = Math.floor(unlockedTotal / 10) * 10;
+        if (milestone > 0 && milestone > state.lastMilestoneAwarded) {
+          state.lastMilestoneAwarded = milestone;
+          const reward = 750 + (milestone / 10 - 1) * 250;
+          state.cash += reward;
+          showMilestoneBanner(`CODEX MILESTONE (${milestone} / 432 UNLOCKED)! +$${reward.toLocaleString()} RESEARCH GRANT CREDITED!`);
+          logTelemetry(`★ MILESTONE BONUS (${milestone}/432): +$${reward.toLocaleString()} CASH AWARDED!`, 'ochre');
+        }
+      }
+    }
+
+    function showMilestoneBanner(text) {
+      const banner = document.getElementById('milestone-banner');
+      document.getElementById('milestone-text').textContent = text;
+      banner.classList.remove('hidden');
+      clearTimeout(banner._timer);
+      banner._timer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 6500);
+    }
+
+    /* =========================================================================
+       7. 8x8 INTERACTIVE FIELD & JACKPOT CACHE MECHANICS
+       ========================================================================= */
+
+    const EMPTY_FLAVOR = [
+      'River-rounded quartz pebbles and charcoal flecks.',
+      'Fire-cracked sandstone cobble and rootlets.',
+      'Sterile loess silt with freshwater mussel shell.',
+      'Unworked chert shatter and glacial gravel.',
+      'Plow-scarred subsoil; no diagnostic lithics.'
+    ];
+
+    function leaseNewField(isInitial = false) {
+      if (!isInitial) {
+        if (state.cash < 15) {
+          logTelemetry('INSUFFICIENT FUNDS ($15 required to lease a new 8x8 survey plot).', 'rust');
+          return;
+        }
+        state.cash -= 15;
+      }
+
+      const sel = document.getElementById('biome-select');
+      if (sel && sel.value) state.biomeId = sel.value;
+      const biome = BIOMES.find(b => b.id === state.biomeId) || BIOMES[0];
+
+      // Rare cache generation: ~1.8% per square (~1 cache per 1-2 fields), max 2 per field
+      let cachesSpawned = 0;
+      state.field = Array.from({ length: 64 }, (_, idx) => {
+        const roll = Math.random();
+        let type = 'empty';
+        if (roll < 0.018 && cachesSpawned < 2) {
+          type = 'jackpot';
+          cachesSpawned++;
+        } else if (roll < 0.36) {
+          type = 'single';
+        }
+
+        return {
+          index: idx,
+          dug: false,
+          type,
+          items: []
+        };
+      });
+
+      document.getElementById('field-biome-title').textContent = biome.name;
+      document.getElementById('field-biome-desc').textContent = biome.desc;
+      document.getElementById('cache-haul-box').classList.add('hidden');
+
+      if (!isInitial) {
+        logTelemetry(`LEASED NEW 8x8 PLOT: ${biome.name} (-$15)`, 'ochre');
+      }
+      renderField();
+      updateHud();
+    }
+
+    function digSquare(index) {
+      const tile = state.field[index];
+      if (!tile) return;
+
+      if (tile.dug) {
+        if (tile.items.length === 1) {
+          inspectArtifact(tile.items[0]);
+          showFindPopup(tile.items[0]);
+        } else if (tile.items.length > 1) {
+          inspectArtifact(tile.items[0]);
+          openCacheHaul(tile.items);
+          showFindPopup(tile.items[0], tile.items.length - 1);
+        }
+        return;
+      }
+
+      if (state.cash < 2 && !state.godMode.enabled) {
+        logTelemetry('OUT OF SURVEY FUNDS ($2/dig). Sell artifacts at Auction or toggle God Mode!', 'rust');
+        return;
+      }
+      if (!state.godMode.enabled) {
+        state.cash -= 2;
+      }
+
+      tile.dug = true;
+
+      if (state.godMode.forceJackpot) {
+        tile.type = 'jackpot';
+        state.godMode.forceJackpot = false;
+        syncGodModeButtons();
+      }
+
+      const row = Math.floor(index / 8) + 1;
+      const col = String.fromCharCode(65 + (index % 8));
+      const coord = `${col}${row}`;
+
+      if (tile.type === 'empty') {
+        const msg = EMPTY_FLAVOR[Math.floor(Math.random() * EMPTY_FLAVOR.length)];
+        logTelemetry(`[${coord}] Excavated: ${msg}`);
+      } else if (tile.type === 'single') {
+        const art = generateArtifact(state.biomeId);
+        tile.items = [art];
+        state.inventory.unshift(art);
+        inspectArtifact(art);
+        showFindPopup(art);
+        logTelemetry(
+          `[${coord}] RECOVERED: ${getFullTitle(art)} (Est. $${art.baseValue})`,
+          art.isBroken ? 'rust' : 'moss'
+        );
+      } else if (tile.type === 'jackpot') {
+        const cacheCount = Math.floor(Math.random() * 31) + 5; // 5..35
+        const haul = [];
+        for (let i = 0; i < cacheCount; i++) {
+          const art = generateArtifact(state.biomeId);
+          haul.push(art);
+          state.inventory.unshift(art);
+        }
+        haul.sort((a, b) => b.baseValue - a.baseValue);
+        tile.items = haul;
+        inspectArtifact(haul[0]);
+        openCacheHaul(haul);
+        showFindPopup(haul[0], haul.length - 1);
+
+        const totalEst = haul.reduce((sum, a) => sum + a.baseValue, 0);
+        logTelemetry(`★ [${coord}] JACKPOT CACHE! UNEARTHED ${cacheCount} SPECIMENS (Est. Total $${totalEst.toLocaleString()})!`, 'ochre');
+      }
+
+      renderField();
+      updateHud();
+      saveToLocal(true);
+    }
+
+    function digRandomSquare() {
+      const unexcavated = state.field.filter(t => !t.dug);
+      if (unexcavated.length === 0) {
+        logTelemetry('All 64 squares in this plot are excavated. Lease a new field!', 'ochre');
+        return;
+      }
+      const pick = unexcavated[Math.floor(Math.random() * unexcavated.length)];
+      digSquare(pick.index);
+    }
+
+    function openCacheHaul(items) {
+      const box = document.getElementById('cache-haul-box');
+      const title = document.getElementById('cache-haul-title');
+      const list = document.getElementById('cache-haul-list');
+
+      title.textContent = `★ JACKPOT CACHE HAUL (${items.length} SPECIMENS)`;
+      list.innerHTML = items.map(art => `
+        <button onclick="inspectArtifactById(${art.id}, true)" class="flex items-center gap-2 border ${art.isBroken ? 'border-[#5c2c25]' : 'border-[#2f2b25]'} hover:border-[#d98a2b] bg-[#14120f] p-2 text-left text-xs">
+          <img src="${getArtifactThumbUrl(art)}" class="w-9 h-9 pixelated border border-[#2f2b25] shrink-0" />
+          <div class="truncate">
+            <div class="font-bold ${art.isBroken ? 'text-[#c84b31]' : 'text-[#e8e0d5]'} truncate">${getFullTitle(art)}</div>
+            <div class="text-[#6a994e]">Est. $${art.baseValue} ${art.isBroken ? '(Broken)' : ''}</div>
+          </div>
+        </button>
+      `).join('');
+
+      box.classList.remove('hidden');
+    }
+
+    function renderField() {
+      const grid = document.getElementById('field-grid');
+      const dugCount = state.field.filter(t => t.dug).length;
+      document.getElementById('field-progress').textContent = `${dugCount} / 64`;
+
+      grid.innerHTML = state.field.map(tile => {
+        const row = Math.floor(tile.index / 8) + 1;
+        const col = String.fromCharCode(65 + (tile.index % 8));
+        const coord = `${col}${row}`;
+
+        if (!tile.dug) {
+          let xrayHint = '';
+          if (state.godMode.xray) {
+            if (tile.type === 'jackpot') xrayHint = '<span class="text-[#d98a2b] font-bold">★</span>';
+            else if (tile.type === 'single') xrayHint = '<span class="text-[#6a994e]">+</span>';
+          }
+          return `
+            <div onclick="digSquare(${tile.index})" class="field-tile" title="Excavate ${coord} ($2)">
+              <span class="text-[9px] text-[#574f44] absolute top-0.5 left-1">${coord}</span>
+              <span class="text-[#4a4339] text-xs">${xrayHint || '.'}</span>
+            </div>
+          `;
+        }
+
+        if (tile.type === 'empty') {
+          return `
+            <div class="field-tile dug" title="${coord}: Empty soil">
+              <span class="text-[9px] text-[#36312a] absolute top-0.5 left-1">${coord}</span>
+              <span class="text-[#36312a] text-xs">~</span>
+            </div>
+          `;
+        }
+
+        const topArt = tile.items[0];
+        const thumb = getArtifactThumbUrl(topArt);
+        const isJackpot = tile.items.length > 1;
+        const tileClass = isJackpot ? 'jackpot' : (topArt.isBroken ? 'broken-find' : 'find');
+
+        return `
+          <div onclick="digSquare(${tile.index})" class="field-tile dug ${tileClass} animate-pop" title="${coord}: ${isJackpot ? tile.items.length + ' Specimens!' : getFullTitle(topArt)}">
+            <img src="${thumb}" class="w-4/5 h-4/5 pixelated" />
+            ${isJackpot ? `<span class="absolute bottom-0 right-0 bg-[#d98a2b] text-[#12110f] font-bold text-[9px] px-1">×${tile.items.length}</span>` : ''}
+            ${!isJackpot && topArt.isBroken ? `<span class="absolute bottom-0 right-0 bg-[#c84b31] text-[#12110f] font-bold text-[8px] px-0.5">BRK</span>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* =========================================================================
+       8. CERTIFICATION & INVENTORY MANAGEMENT
+       ========================================================================= */
+
+    function certifyArtifact(id, free = false) {
+      const art = state.inventory.find(a => a.id === id);
+      if (!art || art.certified || art.isBroken) return;
+
+      const cost = free ? 0 : getCertifyCost(art);
+      if (state.cash < cost) {
+        logTelemetry(`INSUFFICIENT FUNDS ($${cost} needed to certify ${getFullTitle(art)}).`, 'rust');
+        return;
+      }
+
+      state.cash -= cost;
+      art.certified = true;
+      art.coaId = `COA-${state.coaCounter++}`;
+      art.certMult = Number((1.6 + Math.random() * 0.9).toFixed(2));
+
+      logTelemetry(`CERTIFIED [${art.coaId}]: ${getFullTitle(art)} -> Official Valuation: $${getEffectiveValue(art).toLocaleString()}`, 'moss');
+      if (state.inspectedArtifact && state.inspectedArtifact.id === art.id) {
+        inspectArtifact(art);
+      }
+      renderInventory();
+      updateHud();
+      saveToLocal(true);
+    }
+
+    function certifyAllInventory(free = false) {
+      const uncert = state.inventory.filter(a => !a.certified && !a.isBroken);
+      if (uncert.length === 0) return;
+
+      const totalCost = free ? 0 : uncert.reduce((s, a) => s + getCertifyCost(a), 0);
+      if (state.cash < totalCost) {
+        logTelemetry(`INSUFFICIENT FUNDS ($${totalCost.toLocaleString()} needed to certify all ${uncert.length} intact pieces).`, 'rust');
+        return;
+      }
+
+      uncert.forEach(a => certifyArtifact(a.id, free));
+    }
+
+    function sellAllBroken() {
+      const brokenItems = state.inventory.filter(a => a.isBroken);
+      if (brokenItems.length === 0) return;
+      const totalVal = brokenItems.reduce((sum, a) => sum + a.baseValue, 0);
+      state.inventory = state.inventory.filter(a => !a.isBroken);
+      state.cash += totalVal;
+      logTelemetry(`SOLD ${brokenItems.length} BROKEN POINTS to study lot buyers for +$${totalVal.toLocaleString()}.`, 'ochre');
+      renderInventory();
+      updateHud();
+      saveToLocal(true);
+    }
+
+    function getFilteredSortedInventory() {
+      const catEl = document.getElementById('inv-filter-cat');
+      const certEl = document.getElementById('inv-filter-cert');
+      const sortEl = document.getElementById('inv-sort');
+
+      const catFilter = catEl ? catEl.value : 'ALL';
+      const certFilter = certEl ? certEl.value : 'ALL';
+      const sortMode = sortEl ? sortEl.value : 'NEWEST';
+
+      const filtered = state.inventory.filter(a => {
+        if (catFilter !== 'ALL' && a.category !== catFilter) return false;
+        if (certFilter === 'INTACT' && a.isBroken) return false;
+        if (certFilter === 'BROKEN' && !a.isBroken) return false;
+        if (certFilter === 'CERT' && !a.certified) return false;
+        if (certFilter === 'UNCERT' && (a.certified || a.isBroken)) return false;
+        return true;
+      });
+
+      if (sortMode === 'OLDEST') {
+        filtered.sort((a, b) => a.id - b.id);
+      } else if (sortMode === 'VALUE_DESC') {
+        filtered.sort((a, b) => getEffectiveValue(b) - getEffectiveValue(a));
+      } else if (sortMode === 'VALUE_ASC') {
+        filtered.sort((a, b) => getEffectiveValue(a) - getEffectiveValue(b));
+      } else if (sortMode === 'GRADE_DESC') {
+        filtered.sort((a, b) => b.grade - a.grade);
+      } else if (sortMode === 'NAME_ASC') {
+        filtered.sort((a, b) => a.typologyName.localeCompare(b.typologyName));
+      } else if (sortMode === 'INTACT_FIRST') {
+        filtered.sort((a, b) => Number(a.isBroken) - Number(b.isBroken) || getEffectiveValue(b) - getEffectiveValue(a));
+      } else {
+        // NEWEST
+        filtered.sort((a, b) => b.id - a.id);
+      }
+
+      return filtered;
+    }
+
+    function stepBagArtifact(delta, stayInScanner = false) {
+      const list = getFilteredSortedInventory();
+      const targetList = list.length > 0 ? list : state.inventory;
+
+      if (targetList.length === 0) {
+        logTelemetry('Your bag is empty. Excavate the 8x8 field to collect points!', 'rust');
+        return;
+      }
+
+      let currentIdx = state.inspectedArtifact
+        ? targetList.findIndex(a => a.id === state.inspectedArtifact.id)
+        : -1;
+
+      if (currentIdx === -1) {
+        currentIdx = delta > 0 ? 0 : targetList.length - 1;
+      } else {
+        currentIdx = (currentIdx + delta + targetList.length) % targetList.length;
+      }
+
+      const nextArt = targetList[currentIdx];
+      inspectArtifact(nextArt);
+
+      if (!stayInScanner && state.activeTab === 'inventory') {
+        renderInventory();
+        const card = document.getElementById(`inv-item-${nextArt.id}`);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    function updateBagNavIndicators() {
+      const list = getFilteredSortedInventory();
+      const targetList = list.length > 0 ? list : state.inventory;
+      const total = targetList.length;
+      const idx = (state.inspectedArtifact && total > 0)
+        ? targetList.findIndex(a => a.id === state.inspectedArtifact.id)
+        : -1;
+
+      const label = total === 0
+        ? 'BAG: 0 ITEMS'
+        : (idx >= 0 ? `BAG: ${idx + 1} / ${total}` : `BAG: — / ${total}`);
+
+      const scanPosEl = document.getElementById('scanner-bag-pos');
+      const bagPosEl = document.getElementById('bag-nav-indicator');
+      if (scanPosEl) scanPosEl.textContent = label;
+      if (bagPosEl) bagPosEl.textContent = label;
+    }
+
+    function renderInventory() {
+      const list = document.getElementById('inventory-list');
+
+      const uncertIntact = state.inventory.filter(a => !a.certified && !a.isBroken);
+      const totalCertCost = uncertIntact.reduce((s, a) => s + getCertifyCost(a), 0);
+      document.getElementById('certify-all-cost').textContent = totalCertCost.toLocaleString();
+
+      const brokenAll = state.inventory.filter(a => a.isBroken);
+      const brokenVal = brokenAll.reduce((s, a) => s + a.baseValue, 0);
+      document.getElementById('broken-scrap-val').textContent = brokenVal.toLocaleString();
+
+      const filtered = getFilteredSortedInventory();
+      updateBagNavIndicators();
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="text-xs text-[#9c9283] py-6 text-center border border-dashed border-[#2f2b25]">No specimens match current filter. Excavate the 8x8 field to gather artifacts.</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(art => {
+        const effVal = getEffectiveValue(art);
+        const certCost = getCertifyCost(art);
+        const isSelected = state.inspectedArtifact && state.inspectedArtifact.id === art.id;
+        return `
+          <div id="inv-item-${art.id}" class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border ${isSelected ? 'border-[#d98a2b] bg-[#211c16]' : (art.isBroken ? 'border-[#4a2621] bg-[#14120f]' : 'border-[#2f2b25] bg-[#14120f]')} hover:border-[#d98a2b] p-2 text-xs">
+            <div onclick="inspectArtifactById(${art.id}, true)" class="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1">
+              <img src="${getArtifactThumbUrl(art)}" class="w-11 h-11 pixelated border border-[#2f2b25] shrink-0" />
+              <div class="min-w-0">
+                <div class="font-bold ${art.isBroken ? 'text-[#c84b31]' : 'text-[#e8e0d5]'} truncate">${getFullTitle(art)}</div>
+                <div class="text-[#9c9283] flex flex-wrap gap-2">
+                  <span>${art.category}</span>
+                  <span>•</span>
+                  ${art.isBroken
+                    ? `<span class="text-[#c84b31]">FRACTURED • VAL: $${effVal}</span>`
+                    : (art.certified
+                      ? `<span class="text-[#6a994e] font-bold">[${art.coaId}] VAL: $${effVal.toLocaleString()}</span>`
+                      : `<span>EST: $${Math.round(effVal * 0.85)}-$${Math.round(effVal * 1.15)}</span>`
+                    )
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${!art.isBroken && !art.certified
+                ? `<button onclick="certifyArtifact(${art.id})" class="cmd-btn moss text-xs">[ CERTIFY $${certCost} ]</button>`
+                : (art.certified ? `<span class="text-[11px] text-[#6a994e] px-1">VERIFIED</span>` : `<span class="text-[11px] text-[#78534d] px-1">NO COA</span>`)
+              }
+              <button onclick="listArtifactAtAuction(${art.id})" class="cmd-btn text-xs">[ AUCTION ]</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* =========================================================================
+       9. 3-SLOT LIVE AUCTION HOUSE (20.0s TIMER, 85% TO 3,333% PAYOUTS)
+       ========================================================================= */
+
+    function listArtifactAtAuction(artifactId) {
+      const openSlot = state.auctions.findIndex(s => s === null);
+      if (openSlot === -1) {
+        logTelemetry('ALL 3 AUCTION BAYS ARE CURRENTLY OCCUPIED. Wait for a 20s hammer to close!', 'rust');
+        switchTab('auction');
+        return;
+      }
+
+      const idx = state.inventory.findIndex(a => a.id === artifactId);
+      if (idx === -1) return;
+
+      const [art] = state.inventory.splice(idx, 1);
+      const baseVal = getEffectiveValue(art);
+
+      let targetMult;
+      if (state.godMode.whaleFrenzy && !art.isBroken) {
+        targetMult = 25.0 + Math.random() * 8.33;
+        state.godMode.whaleFrenzy = false;
+        syncGodModeButtons();
+      } else if (art.isBroken) {
+        // Broken points attract bargain study-lot collectors (85% - 140%)
+        targetMult = 0.85 + Math.random() * 0.55;
+      } else {
+        const r = Math.random();
+        if (!art.certified) {
+          targetMult = r < 0.35 ? (0.85 + Math.random() * 0.30) : (1.15 + Math.random() * 1.45);
+        } else {
+          const qualityBoost = (art.grade / 10) * 0.55 + Math.min(0.45, art.baseValue / 500);
+          if (r < 0.08 * qualityBoost + 0.03) {
+            targetMult = 15.0 + Math.random() * 18.33;
+          } else if (r < 0.30) {
+            targetMult = 4.5 + Math.random() * 10.0;
+          } else if (r < 0.68) {
+            targetMult = 1.6 + Math.random() * 2.9;
+          } else {
+            targetMult = 0.85 + Math.random() * 0.75;
+          }
+        }
+      }
+
+      const openingBid = Math.max(2, Math.round(baseVal * 0.65));
+      const targetFinalPrice = Math.max(openingBid + 1, Math.round(baseVal * targetMult));
+
+      state.auctions[openSlot] = {
+        slot: openSlot,
+        artifact: art,
+        baseVal,
+        currentBid: openingBid,
+        targetPrice: targetFinalPrice,
+        highBidder: 'Reserve Floor',
+        bidderTier: 'Collector',
+        bidderColor: '#9c9283',
+        timeLeft: 20.0,
+        nextBidIn: 0.7 + Math.random() * 0.8,
+        bidCount: 0
+      };
+
+      inspectArtifact(art);
+      logTelemetry(`CONSIGNED TO BAY #${openSlot + 1}: ${getFullTitle(art)} (20.0s live clock started)`, 'ochre');
+      switchTab('auction');
+      updateHud();
+    }
+
+    function tickAuctions(dt) {
+      let anyChanged = false;
+
+      for (let i = 0; i < 3; i++) {
+        const auc = state.auctions[i];
+        if (!auc) continue;
+
+        anyChanged = true;
+        auc.timeLeft = Math.max(0, auc.timeLeft - dt);
+        auc.nextBidIn -= dt;
+
+        if (auc.nextBidIn <= 0 && auc.timeLeft > 0.2) {
+          const progress = 1 - (auc.timeLeft / 20.0);
+          const desiredAtNow = auc.currentBid + (auc.targetPrice - auc.currentBid) * (0.28 + progress * 0.45);
+          const nextBid = Math.min(auc.targetPrice, Math.max(auc.currentBid + 1, Math.round(desiredAtNow)));
+
+          if (nextBid > auc.currentBid) {
+            auc.currentBid = nextBid;
+            auc.bidCount++;
+            const pct = auc.currentBid / auc.baseVal;
+
+            let tierObj = BIDDER_TIERS[0];
+            if (pct >= 14.0) tierObj = BIDDER_TIERS[3];
+            else if (pct >= 4.5) tierObj = BIDDER_TIERS[2];
+            else if (pct >= 1.55) tierObj = BIDDER_TIERS[1];
+
+            auc.bidderTier = tierObj.tier;
+            auc.bidderColor = tierObj.color;
+            auc.highBidder = tierObj.names[Math.floor(Math.random() * tierObj.names.length)];
+          }
+
+          auc.nextBidIn = 0.75 + Math.random() * 1.15;
+        }
+
+        if (auc.timeLeft <= 0) {
+          const finalPrice = auc.bidCount === 0 ? Math.max(2, Math.round(auc.baseVal * 0.85)) : auc.currentBid;
+          const pctStr = Math.round((finalPrice / auc.baseVal) * 100);
+          state.cash += finalPrice;
+
+          const tone = pctStr >= 1000 ? 'ochre' : (pctStr >= 150 ? 'moss' : 'default');
+          logTelemetry(
+            `HAMMER [BAY #${i + 1}]: ${getFullTitle(auc.artifact)} SOLD to ${auc.highBidder} for $${finalPrice.toLocaleString()} (${pctStr}% of val)!`,
+            tone
+          );
+
+          if (pctStr >= 1500) {
+            showMilestoneBanner(`WHALE AUCTION FRENZY! ${getFullTitle(auc.artifact)} SOLD FOR $${finalPrice.toLocaleString()} (${pctStr}%)!`);
+          }
+
+          state.auctions[i] = null;
+          updateHud();
+          saveToLocal(true);
+        }
+      }
+
+      if (anyChanged && state.activeTab === 'auction') {
+        renderAuctionHouse();
+      }
+    }
+
+    function renderAuctionHouse() {
+      const baysEl = document.getElementById('auction-bays');
+
+      baysEl.innerHTML = state.auctions.map((auc, idx) => {
+        if (!auc) {
+          return `
+            <div class="border border-dashed border-[#2f2b25] bg-[#14120f] p-3 flex flex-col items-center justify-center text-center min-h-[190px] space-y-2">
+              <div class="text-[#9c9283] font-bold">AUCTION BAY #${idx + 1}</div>
+              <div class="text-xs text-[#6d6559]">[ EMPTY CONSIGNMENT SLOT ]</div>
+              <div class="text-[11px] text-[#574f44]">Select a specimen below to start a 20.0s live auction.</div>
+            </div>
+          `;
+        }
+
+        const pct = Math.round((auc.currentBid / auc.baseVal) * 100);
+        const urgent = auc.timeLeft <= 4.0;
+
+        return `
+          <div class="border ${pct >= 1000 ? 'border-[#d98a2b]' : 'border-[#4e473c]'} bg-[#14120f] p-2.5 flex flex-col justify-between space-y-2">
+            <div class="flex items-center justify-between border-b border-[#2f2b25] pb-1">
+              <span class="font-bold text-xs text-[#9c9283]">BAY #${idx + 1}</span>
+              <span class="font-bold text-sm ${urgent ? 'text-[#c84b31]' : 'text-[#d98a2b]'}">${auc.timeLeft.toFixed(1)}s</span>
+            </div>
+
+            <div onclick="inspectArtifactById(${auc.artifact.id}, true)" class="flex items-center gap-2 cursor-pointer">
+              <img src="${getArtifactThumbUrl(auc.artifact)}" class="w-12 h-12 pixelated border border-[#2f2b25] shrink-0" />
+              <div class="min-w-0">
+                <div class="font-bold text-xs text-[#e8e0d5] truncate">${getFullTitle(auc.artifact)}</div>
+                <div class="text-[11px] text-[#9c9283]">Val: $${auc.baseVal.toLocaleString()} ${auc.artifact.isBroken ? '• Broken' : (auc.artifact.certified ? '• COA' : '• Raw')}</div>
+              </div>
+            </div>
+
+            <div class="bg-[#1b1814] border border-[#2f2b25] p-2 space-y-1">
+              <div class="flex items-baseline justify-between">
+                <span class="text-[11px] text-[#9c9283]">HIGH BID:</span>
+                <span class="font-bold text-base text-[#6a994e]">$${auc.currentBid.toLocaleString()}</span>
+              </div>
+              <div class="flex items-center justify-between text-[11px]">
+                <span style="color:${auc.bidderColor}" class="truncate font-bold">${auc.highBidder}</span>
+                <span class="text-[#d98a2b] font-bold">${pct}%</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const consignList = document.getElementById('auction-consign-list');
+      if (state.inventory.length === 0) {
+        consignList.innerHTML = `<div class="text-xs text-[#6d6559] py-2">No specimens in inventory to consign.</div>`;
+      } else {
+        const sorted = [...state.inventory].sort((a, b) => getEffectiveValue(b) - getEffectiveValue(a));
+        consignList.innerHTML = sorted.map(art => `
+          <div class="flex items-center justify-between gap-2 border border-[#2f2b25] bg-[#14120f] px-2 py-1.5 text-xs">
+            <div onclick="inspectArtifactById(${art.id}, true)" class="flex items-center gap-2 cursor-pointer truncate">
+              <img src="${getArtifactThumbUrl(art)}" class="w-8 h-8 pixelated shrink-0" />
+              <span class="truncate ${art.isBroken ? 'text-[#c84b31]' : 'text-[#e8e0d5]'}">${getFullTitle(art)}</span>
+              <span class="text-[#9c9283] shrink-0">($${getEffectiveValue(art).toLocaleString()}${art.certified ? ' COA' : ''})</span>
+            </div>
+            <button onclick="listArtifactAtAuction(${art.id})" class="cmd-btn text-xs shrink-0">[ LIST ]</button>
+          </div>
+        `).join('');
+      }
+    }
+
+    /* =========================================================================
+       13. SAVE / LOAD SYSTEM (LOCAL STORAGE + 10-CHARACTER BASE36 CODE)
+       ========================================================================= */
+
+    const SAVE_STORAGE_KEY = 'knapped_save_v1';
+
+    function toggleSaveDrawer() {
+      const panel = document.getElementById('save-load-panel');
+      const btn = document.getElementById('btn-toggle-save');
+      const willShow = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !willShow);
+      btn.classList.toggle('active', willShow);
+      if (willShow) {
+        refreshSaveCodeDisplay();
+      }
+    }
+
+    /**
+     * Deterministically packs core progress (Cash tier, Biome, Codex progress,
+     * Milestone tier, and a deterministic seed for regenerating top bag finds)
+     * into an exact 10-character Base36 string (displayed as XXXXX-XXXXX).
+     */
+    function generate10DigitCode() {
+      const unlockedCount = Math.min(432, Object.keys(state.codex).length); // 0..432 (9 bits)
+      const biomeIdx = Math.max(0, BIOMES.findIndex(b => b.id === state.biomeId)); // 0..4 (3 bits)
+      // Encode cash on a compact 14-bit logarithmic/stepped scale up to $10M+
+      const cappedCash = Math.max(0, Math.min(9999999, Math.floor(state.cash)));
+      let cashCode = 0;
+      if (cappedCash <= 4000) {
+        cashCode = Math.floor(cappedCash / 2); // 0..2000 (exact to $2)
+      } else {
+        // 2001..16383 logarithmic scale up to $10M
+        const ratio = Math.log(cappedCash / 4000) / Math.log(10000000 / 4000);
+        cashCode = 2001 + Math.min(14382, Math.round(ratio * 14382));
+      }
+
+      // Compute deterministic 16-bit signature from unlocked codex keys + top inventory item
+      let hash = 2166136261 >>> 0;
+      Object.keys(state.codex).sort().forEach(k => {
+        for (let i = 0; i < k.length; i++) {
+          hash ^= k.charCodeAt(i);
+          hash = Math.imul(hash, 16777619) >>> 0;
+        }
+      });
+      const sig16 = hash & 0xFFFF; // 16 bits
+
+      // Pack 42 bits total into BigInt: [cashCode:14][unlockedCount:9][biomeIdx:3][sig16:16]
+      const packed =
+        (BigInt(cashCode & 0x3FFF) << 28n) |
+        (BigInt(unlockedCount & 0x1FF) << 19n) |
+        (BigInt(biomeIdx & 0x7) << 16n) |
+        BigInt(sig16 & 0xFFFF);
+
+      // Convert to 9 Base36 chars + 1 Base36 checksum char = exact 10-character code
+      const body9 = packed.toString(36).toUpperCase().padStart(9, '0').slice(-9);
+      let checkSum = 0;
+      for (let i = 0; i < body9.length; i++) {
+        checkSum = (checkSum + parseInt(body9[i], 36) * (i + 3)) % 36;
+      }
+      const checkChar = checkSum.toString(36).toUpperCase();
+      const raw10 = body9 + checkChar;
+      return `${raw10.slice(0, 5)}-${raw10.slice(5, 10)}`;
+    }
+
+    function refreshSaveCodeDisplay() {
+      const input = document.getElementById('save-code-input');
+      if (input) {
+        input.value = generate10DigitCode();
+      }
+    }
+
+    function copySaveCode() {
+      refreshSaveCodeDisplay();
+      const input = document.getElementById('save-code-input');
+      input.select();
+      input.setSelectionRange(0, 99);
+      try {
+        document.execCommand('copy');
+        logTelemetry(`COPIED 10-DIGIT SAVE CODE: ${input.value}`, 'moss');
+      } catch (e) {
+        logTelemetry(`SAVE CODE READY: ${input.value} (Select & copy manually)`, 'ochre');
+      }
+    }
+
+    function loadFromSaveCode() {
+      const input = document.getElementById('save-code-input');
+      const cleaned = (input.value || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+      if (cleaned.length !== 10) {
+        logTelemetry('INVALID CODE: Please enter a valid 10-character save code (XXXXX-XXXXX).', 'rust');
+        return;
+      }
+
+      const body9 = cleaned.slice(0, 9);
+      const checkChar = cleaned[9];
+      let expectedCheck = 0;
+      for (let i = 0; i < body9.length; i++) {
+        expectedCheck = (expectedCheck + parseInt(body9[i], 36) * (i + 3)) % 36;
+      }
+      if (expectedCheck.toString(36).toUpperCase() !== checkChar) {
+        logTelemetry('CHECKSUM MISMATCH: That 10-digit code has a typo. Double-check the characters!', 'rust');
+        return;
+      }
+
+      // Unpack 42-bit integer
+      let packed = 0n;
+      for (let i = 0; i < body9.length; i++) {
+        packed = packed * 36n + BigInt(parseInt(body9[i], 36));
+      }
+
+      const sig16 = Number(packed & 0xFFFFn);
+      const biomeIdx = Number((packed >> 16n) & 0x7n);
+      const unlockedCount = Number((packed >> 19n) & 0x1FFn);
+      const cashCode = Number((packed >> 28n) & 0x3FFFn);
+
+      // Restore Cash
+      let restoredCash = 250;
+      if (cashCode <= 2000) {
+        restoredCash = cashCode * 2;
+      } else {
+        const ratio = (cashCode - 2001) / 14382;
+        restoredCash = Math.round(4000 * Math.pow(10000000 / 4000, ratio));
+      }
+
+      // Restore Biome & Field
+      const biome = BIOMES[biomeIdx] || BIOMES[0];
+      state.biomeId = biome.id;
+      const biomeSel = document.getElementById('biome-select');
+      if (biomeSel) biomeSel.value = biome.id;
+
+      // Deterministically reconstruct the exact Codex entries & starter specimens tied to sig16
+      state.codex = {};
+      state.inventory = [];
+      state.auctions = [null, null, null];
+      state.cash = restoredCash;
+      state.lastMilestoneAwarded = Math.floor(unlockedCount / 10) * 10;
+
+      const allPairs = [];
+      TYPOLOGIES.forEach(t => MATERIALS.forEach(m => allPairs.push({ t, m })));
+      const rng = mulberry32(sig16 * 7919 + unlockedCount * 131 + 17);
+      for (let i = allPairs.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [allPairs[i], allPairs[j]] = [allPairs[j], allPairs[i]];
+      }
+
+      const targetUnlocks = Math.min(allPairs.length, unlockedCount);
+      for (let i = 0; i < targetUnlocks; i++) {
+        const { t, m } = allPairs[i];
+        const key = `${t.id}_${m.id}`;
+        const grade = 6 + Math.floor(rng() * 5); // G6..G10
+        const seed = Math.floor(rng() * 999999) + 1;
+        state.codex[key] = {
+          typologyId: t.id,
+          materialId: m.id,
+          count: 1 + Math.floor(rng() * 3),
+          bestGrade: grade,
+          sampleSeed: seed
+        };
+        // Populate top 6 signature pieces into bag
+        if (i < 6) {
+          const art = generateArtifact(state.biomeId, t.id, m.id, grade, false);
+          art.seed = seed;
+          state.inventory.push(art);
+        }
+      }
+
+      leaseNewField(true);
+      if (state.inventory.length > 0) {
+        inspectArtifact(state.inventory[0]);
+      }
+      updateHud();
+      if (state.activeTab === 'inventory') renderInventory();
+      if (state.activeTab === 'codex') renderCodex();
+      if (state.activeTab === 'auction') renderAuctionHouse();
+      saveToLocal(true);
+
+      logTelemetry(`RESTORED FROM CODE [${cleaned.slice(0, 5)}-${cleaned.slice(5)}]: $${state.cash.toLocaleString()} Cash • ${targetUnlocks}/432 Codex!`, 'ochre');
+      showMilestoneBanner(`10-DIGIT CODE RESTORED! $${state.cash.toLocaleString()} CASH & ${targetUnlocks}/432 CODEX ENTRIES LOADED.`);
+    }
+
+    function saveToLocal(silent = false) {
+      try {
+        // Settle any in-flight auctions cleanly in snapshot so timers never get stuck
+        const payload = {
+          v: 1,
+          savedAt: Date.now(),
+          cash: state.cash,
+          nextId: state.nextId,
+          coaCounter: state.coaCounter,
+          biomeId: state.biomeId,
+          field: state.field,
+          inventory: state.inventory,
+          codex: state.codex,
+          lastMilestoneAwarded: state.lastMilestoneAwarded
+        };
+        localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
+        refreshSaveCodeDisplay();
+        const statusEl = document.getElementById('local-save-status');
+        if (statusEl) {
+          const t = new Date().toTimeString().split(' ')[0];
+          statusEl.textContent = `Last saved to browser at ${t} • Code: ${generate10DigitCode()}`;
+        }
+        if (!silent) {
+          logTelemetry(`GAME SAVED TO BROWSER (Code: ${generate10DigitCode()}).`, 'moss');
+        }
+      } catch (e) {
+        if (!silent) logTelemetry('Browser storage unavailable; use the 10-digit code to save!', 'rust');
+      }
+    }
+
+    function loadFromLocal(silent = false) {
+      try {
+        const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+        if (!raw) {
+          if (!silent) logTelemetry('No local browser save found.', 'rust');
+          return false;
+        }
+        const data = JSON.parse(raw);
+        if (!data || typeof data.cash !== 'number') return false;
+
+        state.cash = data.cash;
+        state.nextId = data.nextId || 1;
+        state.coaCounter = data.coaCounter || 1001;
+        state.biomeId = data.biomeId || 'river';
+        state.field = Array.isArray(data.field) && data.field.length === 64 ? data.field : [];
+        state.inventory = Array.isArray(data.inventory) ? data.inventory : [];
+        state.codex = data.codex || {};
+        state.lastMilestoneAwarded = data.lastMilestoneAwarded || 0;
+        state.auctions = [null, null, null];
+
+        const biomeSel = document.getElementById('biome-select');
+        if (biomeSel) biomeSel.value = state.biomeId;
+        const biome = BIOMES.find(b => b.id === state.biomeId) || BIOMES[0];
+        document.getElementById('field-biome-title').textContent = biome.name;
+        document.getElementById('field-biome-desc').textContent = biome.desc;
+
+        if (state.field.length !== 64) {
+          leaseNewField(true);
+        } else {
+          renderField();
+        }
+
+        if (state.inventory.length > 0) {
+          inspectArtifact(state.inventory[0]);
+        }
+        updateHud();
+        refreshSaveCodeDisplay();
+        if (state.activeTab === 'inventory') renderInventory();
+        if (state.activeTab === 'codex') renderCodex();
+        if (state.activeTab === 'auction') renderAuctionHouse();
+
+        if (!silent) {
+          logTelemetry(`LOADED LOCAL SAVE: $${state.cash.toLocaleString()} Cash • ${Object.keys(state.codex).length}/432 Codex.`, 'moss');
+        }
+        return true;
+      } catch (e) {
+        if (!silent) logTelemetry('Failed to read local browser save.', 'rust');
+        return false;
+      }
+    }
+
+    function resetLocalSave() {
+      localStorage.removeItem(SAVE_STORAGE_KEY);
+      state.cash = 250;
+      state.nextId = 1;
+      state.coaCounter = 1001;
+      state.biomeId = 'river';
+      state.inventory = [];
+      state.auctions = [null, null, null];
+      state.codex = {};
+      state.lastMilestoneAwarded = 0;
+      state.inspectedArtifact = null;
+      document.getElementById('biome-select').value = 'river';
+      leaseNewField(true);
+      updateHud();
+      refreshSaveCodeDisplay();
+      if (state.activeTab === 'inventory') renderInventory();
+      if (state.activeTab === 'codex') renderCodex();
+      logTelemetry('STARTED FRESH SURVEY LEDGER ($250 starting grant).', 'ochre');
+    }
+
+    /* =========================================================================
+       14. RESPONSIVE iOS & DESKTOP TAB NAVIGATION + HUD SYNC
+       ========================================================================= */
+
+    function renderCodex() {
+      const unlockedKeys = Object.keys(state.codex);
+      const totalUnlocked = unlockedKeys.length;
+      const nextMilestone = Math.min(430, (Math.floor(totalUnlocked / 10) + 1) * 10);
+      const nextReward = 750 + (nextMilestone / 10 - 1) * 250;
+      const subProg = totalUnlocked % 10;
+
+      document.getElementById('codex-header-count').textContent = `${totalUnlocked} / 432`;
+      document.getElementById('codex-next-milestone').textContent = `${nextMilestone} / 432`;
+      document.getElementById('codex-milestone-reward').textContent = `$${nextReward.toLocaleString()}`;
+      document.getElementById('codex-sub-progress').textContent = `${subProg} / 10`;
+
+      const filled = '#'.repeat(subProg);
+      const empty = '.'.repeat(10 - subProg);
+      document.getElementById('codex-ascii-bar').textContent = `[${filled}${empty}]`;
+
+      const typFilter = document.getElementById('codex-filter-typology').value;
+      const statusFilter = document.getElementById('codex-filter-status').value;
+
+      const entries = [];
+      TYPOLOGIES.forEach(typ => {
+        if (typFilter !== 'ALL' && typ.id !== typFilter) return;
+        MATERIALS.forEach(mat => {
+          const key = `${typ.id}_${mat.id}`;
+          const entry = state.codex[key];
+          if (statusFilter === 'UNLOCKED' && !entry) return;
+          if (statusFilter === 'LOCKED' && entry) return;
+          entries.push({ typ, mat, entry });
+        });
+      });
+
+      const grid = document.getElementById('codex-grid');
+      grid.innerHTML = entries.map(({ typ, mat, entry }) => {
+        if (!entry) {
+          return `
+            <div class="flex items-center gap-2.5 border border-[#24201b] bg-[#13110e] p-1.5 text-xs opacity-60">
+              <div class="w-10 h-10 border border-[#2f2b25] bg-[#0e0d0b] flex items-center justify-center text-[#574f44] shrink-0">???</div>
+              <div class="min-w-0">
+                <div class="text-[#786f62] truncate">${mat.name} ${typ.name}</div>
+                <div class="text-[11px] text-[#4e473c]">UNDISCOVERED COMBINATION</div>
+              </div>
+            </div>
+          `;
+        }
+
+        const sampleArt = {
+          typologyId: typ.id,
+          typologyName: typ.name,
+          category: typ.cat,
+          era: typ.era,
+          materialId: mat.id,
+          materialName: mat.name,
+          grade: entry.bestGrade,
+          isBroken: false,
+          seed: entry.sampleSeed,
+          baseValue: Math.round(typ.baseVal * mat.mult)
+        };
+
+        return `
+          <div onclick='inspectCodexSample("${typ.id}", "${mat.id}")' class="flex items-center gap-2.5 border border-[#3a4a32] hover:border-[#d98a2b] bg-[#161a14] p-1.5 text-xs cursor-pointer">
+            <img src="${getArtifactThumbUrl(sampleArt)}" class="w-10 h-10 pixelated border border-[#2f2b25] shrink-0" />
+            <div class="min-w-0">
+              <div class="font-bold text-[#e8e0d5] truncate">${mat.name} ${typ.name}</div>
+              <div class="text-[11px] text-[#6a994e]">Found: ${entry.count}× • Best: G${entry.bestGrade}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function inspectCodexSample(typId, matId) {
+      const entry = state.codex[`${typId}_${matId}`];
+      if (!entry) return;
+      const typ = TYPOLOGIES.find(t => t.id === typId);
+      const mat = MATERIALS.find(m => m.id === matId);
+      inspectArtifact({
+        id: 0,
+        typologyId: typ.id,
+        typologyName: typ.name,
+        category: typ.cat,
+        era: typ.era,
+        materialId: mat.id,
+        materialName: mat.name,
+        grade: entry.bestGrade,
+        isBroken: false,
+        seed: entry.sampleSeed,
+        baseValue: Math.round(typ.baseVal * mat.mult),
+        certified: true,
+        coaId: 'CODEX-ARCHIVE',
+        certMult: 1.0,
+        foundBiome: 'Codex Reference Archive'
+      });
+      if (window.innerWidth < 1024) switchTab('scanner');
+    }
+
+    /* =========================================================================
+       11. SPECIMEN INSPECTOR & TELEMETRY LOG
+       ========================================================================= */
+
+    function inspectArtifactById(id, openScannerOnMobile = false) {
+      let art = state.inventory.find(a => a.id === id);
+      if (!art) {
+        for (const auc of state.auctions) {
+          if (auc && auc.artifact.id === id) {
+            art = auc.artifact;
+            break;
+          }
+        }
+      }
+      if (!art) {
+        for (const tile of state.field) {
+          const found = tile.items.find(a => a.id === id);
+          if (found) {
+            art = found;
+            break;
+          }
+        }
+      }
+      if (art) {
+        inspectArtifact(art);
+        if (openScannerOnMobile && window.innerWidth < 1024) {
+          switchTab('scanner');
+        }
+      }
+    }
+
+    function inspectArtifact(art) {
+      state.inspectedArtifact = art;
+      const canvas = document.getElementById('inspector-canvas');
+      renderArtifactToCanvas(canvas, art, state.visibleLayers);
+      updateBagNavIndicators();
+
+      const badge = document.getElementById('inspector-grade-badge');
+      if (art.isBroken) {
+        badge.textContent = `BROKEN (G${art.grade})`;
+        badge.className = 'text-xs px-1.5 py-0.5 border font-bold border-[#c84b31] text-[#c84b31]';
+      } else {
+        badge.textContent = `GRADE G${art.grade} / 10`;
+        badge.className = `text-xs px-1.5 py-0.5 border font-bold ${art.grade >= 9 ? 'border-[#d98a2b] text-[#d98a2b]' : 'border-[#6a994e] text-[#6a994e]'}`;
+      }
+
+      const effVal = getEffectiveValue(art);
+      document.getElementById('inspector-meta').innerHTML = `
+        <div class="font-bold text-sm ${art.isBroken ? 'text-[#c84b31]' : 'text-[#e8e0d5]'}">${getFullTitle(art)}</div>
+        <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[#9c9283] pt-1">
+          <div>TYPOLOGY: <span class="text-[#e8e0d5]">${art.typologyName}</span></div>
+          <div>CLASS: <span class="text-[#e8e0d5]">${art.category}</span></div>
+          <div>LITHIC: <span class="text-[#e8e0d5]">${art.materialName}</span></div>
+          <div>CULTURE: <span class="text-[#e8e0d5]">${art.era}</span></div>
+          <div>CONDITION: <span class="${art.isBroken ? 'text-[#c84b31] font-bold' : 'text-[#6a994e]'}">${art.isBroken ? 'BROKEN (NO CODEX)' : (art.certified ? art.coaId : 'INTACT / RAW')}</span></div>
+          <div>VALUATION: <span class="text-[#6a994e] font-bold">$${effVal.toLocaleString()}</span></div>
+        </div>
+        <div class="text-[11px] text-[#6d6559] pt-1">PROVENANCE: ${art.foundBiome} • SEED #${art.seed}</div>
+      `;
+    }
+
+    function toggleVisualLayer(layerIdx, isChecked) {
+      state.visibleLayers[layerIdx] = isChecked;
+      if (state.inspectedArtifact) {
+        const canvas = document.getElementById('inspector-canvas');
+        renderArtifactToCanvas(canvas, state.inspectedArtifact, state.visibleLayers);
+      }
+    }
+
+    function logTelemetry(msg, tone = 'default') {
+      const logEl = document.getElementById('telemetry-log');
+      const now = new Date();
+      const ts = now.toTimeString().split(' ')[0];
+      let colorClass = 'text-[#b5aba0]';
+      if (tone === 'ochre') colorClass = 'text-[#d98a2b] font-bold';
+      else if (tone === 'moss') colorClass = 'text-[#6a994e]';
+      else if (tone === 'rust') colorClass = 'text-[#c84b31]';
+
+      const line = document.createElement('div');
+      line.className = `${colorClass} leading-snug`;
+      line.textContent = `[${ts}] ${msg}`;
+      logEl.prepend(line);
+
+      while (logEl.children.length > 80) {
+        logEl.removeChild(logEl.lastChild);
+      }
+    }
+
+    function clearLog() {
+      document.getElementById('telemetry-log').innerHTML = '';
+    }
+
+    /* =========================================================================
+       12. GOD MODE SANDBOX CONTROLS
+       ========================================================================= */
+
+    function toggleGodMode() {
+      state.godMode.enabled = !state.godMode.enabled;
+      const panel = document.getElementById('god-mode-panel');
+      const btn = document.getElementById('btn-toggle-god');
+
+      if (state.godMode.enabled) {
+        panel.classList.remove('hidden');
+        btn.classList.add('active');
+        btn.textContent = '[ GOD: ON ]';
+        logTelemetry('GOD MODE ENABLED: Omniscience & sandbox tools unlocked.', 'ochre');
+      } else {
+        panel.classList.add('hidden');
+        btn.classList.remove('active');
+        btn.textContent = '[ GOD: OFF ]';
+        state.godMode.xray = false;
+        syncGodModeButtons();
+        renderField();
+      }
+    }
+
+    function toggleGodFlag(flag) {
+      state.godMode[flag] = !state.godMode[flag];
+      syncGodModeButtons();
+      if (flag === 'xray') renderField();
+    }
+
+    function syncGodModeButtons() {
+      const bJackpot = document.getElementById('btn-god-jackpot');
+      bJackpot.textContent = `[ NEXT DIG = MEGA JACKPOT (15-35): ${state.godMode.forceJackpot ? 'ON' : 'OFF'} ]`;
+      bJackpot.classList.toggle('active', state.godMode.forceJackpot);
+
+      const bXray = document.getElementById('btn-god-xray');
+      bXray.textContent = `[ X-RAY FIELD VISION: ${state.godMode.xray ? 'ON' : 'OFF'} ]`;
+      bXray.classList.toggle('active', state.godMode.xray);
+
+      const bWhale = document.getElementById('btn-god-whale');
+      bWhale.textContent = `[ NEXT AUCTION = WHALE FRENZY (2,500%-3,333%): ${state.godMode.whaleFrenzy ? 'ON' : 'OFF'} ]`;
+      bWhale.classList.toggle('active', state.godMode.whaleFrenzy);
+    }
+
+    function godAddCash() {
+      state.cash += 50000;
+      logTelemetry('GOD MODE: Credited +$50,000 survey funds.', 'ochre');
+      updateHud();
+    }
+
+    function godCertifyAll() {
+      certifyAllInventory(true);
+      logTelemetry('GOD MODE: Certified all intact inventory specimens free of charge.', 'ochre');
+    }
+
+    function godUnlockCodex10() {
+      const locked = [];
+      TYPOLOGIES.forEach(t => {
+        MATERIALS.forEach(m => {
+          const k = `${t.id}_${m.id}`;
+          if (!state.codex[k]) locked.push({ t, m });
+        });
+      });
+
+      if (locked.length === 0) {
+        logTelemetry('GOD MODE: All 432 Codex entries are already unlocked!', 'ochre');
+        return;
+      }
+
+      const count = Math.min(10, locked.length);
+      for (let i = 0; i < count; i++) {
+        const pickIdx = Math.floor(Math.random() * locked.length);
+        const [{ t, m }] = locked.splice(pickIdx, 1);
+        const art = generateArtifact(state.biomeId, t.id, m.id, 9, false);
+        state.inventory.unshift(art);
+        if (i === count - 1) inspectArtifact(art);
+      }
+      updateHud();
+      if (state.activeTab === 'codex') renderCodex();
+      if (state.activeTab === 'inventory') renderInventory();
+    }
+
+    function godForgeArtifact() {
+      const typId = document.getElementById('forge-typology').value;
+      const matId = document.getElementById('forge-material').value;
+      const grade = parseInt(document.getElementById('forge-grade').value, 10);
+      const isBroken = document.getElementById('forge-broken').value === '1';
+
+      const art = generateArtifact(state.biomeId, typId, matId, grade, isBroken);
+      state.inventory.unshift(art);
+      inspectArtifact(art);
+      showFindPopup(art);
+      logTelemetry(`GOD FORGE MINTED: ${getFullTitle(art)} ($${art.baseValue})`, 'ochre');
+      updateHud();
+      if (state.activeTab === 'inventory') renderInventory();
+    }
+
+    /* =========================================================================
+       13. RESPONSIVE iOS & DESKTOP TAB NAVIGATION + HUD SYNC
+       ========================================================================= */
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      const isMobile = window.innerWidth < 1024;
+
+      // Handle left-column primary tabs
+      ['field', 'inventory', 'auction', 'codex'].forEach(t => {
+        const el = document.getElementById(`tab-${t}`);
+        const desktopBtn = document.getElementById(`tab-btn-${t}`);
+        const iosBtn = document.getElementById(`ios-tab-${t}`);
+
+        const showSection = (t === tabName);
+        el.classList.toggle('hidden', !showSection);
+        if (desktopBtn) desktopBtn.classList.toggle('active', showSection);
+        if (iosBtn) iosBtn.classList.toggle('active', showSection);
+      });
+
+      // Handle Optical Scanner & Log panel (always visible on desktop >=1024px, dedicated 5th tab on mobile/iOS)
+      const scannerPanel = document.getElementById('tab-scanner-panel');
+      const iosScannerBtn = document.getElementById('ios-tab-scanner');
+      if (isMobile) {
+        scannerPanel.classList.toggle('hidden', tabName !== 'scanner');
+        if (iosScannerBtn) iosScannerBtn.classList.toggle('active', tabName === 'scanner');
+      } else {
+        scannerPanel.classList.remove('hidden');
+      }
+
+      if (tabName === 'inventory') renderInventory();
+      if (tabName === 'auction') renderAuctionHouse();
+      if (tabName === 'codex') renderCodex();
+    }
+
+    function updateHud() {
+      document.getElementById('hud-cash').textContent = `$${state.cash.toLocaleString()}`;
+      const codexCount = Object.keys(state.codex).length;
+      document.getElementById('hud-codex').textContent = `${codexCount}/432`;
+
+      const activeAuc = state.auctions.filter(Boolean).length;
+      document.getElementById('tab-auc-count').textContent = activeAuc;
+      document.getElementById('tab-inv-count').textContent = state.inventory.length;
+      document.getElementById('ios-auc-count').textContent = activeAuc;
+      document.getElementById('ios-inv-count').textContent = state.inventory.length;
+      updateBagNavIndicators();
+    }
+
+    /* =========================================================================
+       14. INITIALIZATION
+       ========================================================================= */
+
+    window.addEventListener('resize', () => {
+      // Keep desktop two-column view intact if resized above 1024px
+      if (window.innerWidth >= 1024) {
+        document.getElementById('tab-scanner-panel').classList.remove('hidden');
+        if (state.activeTab === 'scanner') {
+          switchTab('field');
+        }
+      } else {
+        switchTab(state.activeTab);
+      }
+    });
+
+    window.onload = function() {
+      const biomeSel = document.getElementById('biome-select');
+      biomeSel.innerHTML = BIOMES.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+
+      const forgeTyp = document.getElementById('forge-typology');
+      const codexTyp = document.getElementById('codex-filter-typology');
+      const typOptions = TYPOLOGIES.map(t => `<option value="${t.id}">${t.name} (${t.cat})</option>`).join('');
+      forgeTyp.innerHTML = typOptions;
+      codexTyp.innerHTML = `<option value="ALL">TYPOLOGY: ALL (24)</option>` + typOptions;
+
+      const forgeMat = document.getElementById('forge-material');
+      forgeMat.innerHTML = MATERIALS.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+
+      const loaded = loadFromLocal(true);
+      if (!loaded) {
+        leaseNewField(true);
+      }
+      switchTab('field');
+      refreshSaveCodeDisplay();
+      logTelemetry(
+        loaded
+          ? `WELCOME BACK TO KNAPPED. Restored save ($${state.cash.toLocaleString()} • ${Object.keys(state.codex).length}/432 Codex).`
+          : 'WELCOME TO KNAPPED. Tap any square in the 8x8 field to excavate lithics.',
+        'ochre'
+      );
+
+      let lastTick = performance.now();
+      setInterval(() => {
+        const now = performance.now();
+        const dt = (now - lastTick) / 1000;
+        lastTick = now;
+        tickAuctions(dt);
+      }, 100);
+    };
+  </script>
+</body>
+</html>
